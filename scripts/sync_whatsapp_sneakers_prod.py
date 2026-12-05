@@ -1,4 +1,4 @@
-"""Sync WhatsApp sneakers to production media + DB without duplicate colors/photos."""
+"""Create one individual product per WhatsApp sneaker photo (no color variants, no grouping)."""
 
 from __future__ import annotations
 
@@ -12,65 +12,23 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.db.models import ProductModel
+from app.db.mappers import inventory_to_model
+from app.db.models import InventoryItemModel, ProductModel
 from app.db.session import get_session_factory
+from app.domain.entities import InventoryItem
 
 DOWNLOADS = Path.home() / "Downloads"
 UPLOAD_ROOT = Path(__file__).resolve().parents[1] / "uploads" / "products"
 UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
 API = "https://api.lamborghinichile.cl/api/v1"
 
-GROUPS = [
-    {
-        "id": "sn-wa-01",
-        "slug": "zapatilla-lamborghini-blanca-roja",
-        "name": "Zapatilla Lamborghini Blanca Roja",
-        "description": (
-            "Zapatilla lifestyle Automobili Lamborghini en cuero blanco con acento rojo en el talón, "
-            "escudo dorado en lengüeta y lettering en suela. Detalle de bandera italiana en el costado."
-        ),
-        "glob": "WhatsApp Image 2026-12-04 at 9.27.02 PM",
-    },
-    {
-        "id": "sn-wa-02",
-        "slug": "zapatilla-lamborghini-blanca-gris",
-        "name": "Zapatilla Lamborghini Blanca Gris",
-        "description": (
-            "Zapatilla mesh y gamuza en blanco/gris con crestón Lamborghini en oro. "
-            "Media suela chunky con detalle salpicado y suela con script embutido."
-        ),
-        "glob": "WhatsApp Image 2026-12-04 at 9.27.03 PM",
-    },
-    {
-        "id": "sn-wa-03",
-        "slug": "zapatilla-lamborghini-mocha-crema",
-        "name": "Zapatilla Lamborghini Mocha Crema",
-        "description": (
-            "Colorway tierra: gamuza mocha, paneles crema y acentos negros. "
-            "Escudo metálico lateral, lengüeta con bull shield y suela con lettering Lamborghini."
-        ),
-        "glob": "WhatsApp Image 2026-12-04 at 9.27.04 PM",
-    },
-    {
-        "id": "sn-wa-04",
-        "slug": "zapatilla-lamborghini-oliva-tan",
-        "name": "Zapatilla Lamborghini Oliva Tan",
-        "description": (
-            "Zapatilla oliva y tan con mezcla de gamuza y textil. "
-            "Logo dorado, media suela blanca y suela gum con script Lamborghini."
-        ),
-        "glob": "WhatsApp Image 2026-12-04 at 9.27.05 PM",
-    },
-    {
-        "id": "sn-wa-05",
-        "slug": "zapatilla-lamborghini-crema-navy",
-        "name": "Zapatilla Lamborghini Crema Navy",
-        "description": (
-            "Upper crema con cordones y talón navy, línea roja de acento y escudos Lamborghini. "
-            "Suela navy con lettering."
-        ),
-        "glob": "WhatsApp Image 2026-12-04 at 9.27.06 PM",
-    },
+# All Dec-4 WhatsApp sneaker shoots in Downloads (individual shoes, not galleries).
+PHOTO_GLOBS = [
+    "WhatsApp Image 2026-12-04 at 9.27.02 PM",
+    "WhatsApp Image 2026-12-04 at 9.27.03 PM",
+    "WhatsApp Image 2026-12-04 at 9.27.04 PM",
+    "WhatsApp Image 2026-12-04 at 9.27.05 PM",
+    "WhatsApp Image 2026-12-04 at 9.27.06 PM",
 ]
 
 SIZES = ["39", "40", "41", "42", "43", "44"]
@@ -78,20 +36,21 @@ CARE = "Limpiar con paño seco. No lavar en lavadora. Secar al aire, lejos del c
 PRICE = 99990
 EMAIL = "admin@example.com"
 PASSWORD = "Admin123!"
+OLD_GROUP_IDS = [f"sn-wa-0{i}" for i in range(1, 6)]
 
 
-def collect_unique_images(prefix: str) -> list[Path]:
-    """Collect jpeg paths for a shoe, deduped by file content hash."""
+def collect_unique_photos() -> list[Path]:
     seen: set[str] = set()
-    unique: list[Path] = []
-    for path in sorted(DOWNLOADS.glob(f"{prefix}*.jpeg")):
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if digest in seen:
-            print("SKIP duplicate file", path.name)
-            continue
-        seen.add(digest)
-        unique.append(path)
-    return unique
+    photos: list[Path] = []
+    for prefix in PHOTO_GLOBS:
+        for path in sorted(DOWNLOADS.glob(f"{prefix}*.jpeg")):
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if digest in seen:
+                print("SKIP duplicate bytes", path.name)
+                continue
+            seen.add(digest)
+            photos.append(path)
+    return photos
 
 
 def login() -> str:
@@ -140,9 +99,7 @@ def upload_image(token: str, path: Path, cache: dict[str, str]) -> str:
     if not url:
         raise RuntimeError(f"upload missing url for {path.name}: {data}")
     cache[digest] = url
-    # Keep a local copy under the returned filename for future syncs.
-    local_name = Path(url).name
-    dest = UPLOAD_ROOT / local_name
+    dest = UPLOAD_ROOT / Path(url).name
     if not dest.exists():
         dest.write_bytes(path.read_bytes())
     print("UP", path.name, "->", url)
@@ -152,43 +109,48 @@ def upload_image(token: str, path: Path, cache: dict[str, str]) -> str:
 def main() -> None:
     settings = get_settings()
     print("DB", settings.database_url.split("@")[-1])
+    photos = collect_unique_photos()
+    print("PHOTOS", len(photos))
     token = login()
     cache: dict[str, str] = {}
     sf = get_session_factory()
-    with sf() as session:
-        for group in GROUPS:
-            files = collect_unique_images(group["glob"])
-            if not files:
-                print("SKIP no images", group["id"])
-                continue
-            urls: list[str] = []
-            seen_urls: set[str] = set()
-            for file_path in files:
-                url = upload_image(token, file_path, cache)
-                if url in seen_urls:
-                    print("SKIP duplicate url", url)
-                    continue
-                seen_urls.add(url)
-                urls.append(url)
 
-            row = session.get(ProductModel, group["id"])
+    with sf() as session:
+        # Soft-delete the old 5 grouped products so the shop is not stuck on "mismas 5".
+        for old_id in OLD_GROUP_IDS:
+            row = session.get(ProductModel, old_id)
+            if row:
+                row.active = False
+                session.add(row)
+                print("ARCHIVE", old_id)
+
+        for index, path in enumerate(photos, start=1):
+            product_id = f"sn-wa-{index:02d}"
+            slug = f"zapatilla-lamborghini-{index:02d}"
+            name = f"Zapatilla Lamborghini {index:02d}"
+            url = upload_image(token, path, cache)
+
+            row = session.get(ProductModel, product_id)
             if not row:
-                row = ProductModel(id=group["id"])
+                row = ProductModel(id=product_id)
                 session.add(row)
 
-            row.slug = group["slug"]
-            row.name = group["name"]
+            row.slug = slug
+            row.name = name
             row.audience = "men"
             row.group_name = "Calzado"
             row.type = "Zapatillas"
             row.line = "footwear"
             row.price = PRICE
-            row.description = group["description"]
+            row.description = (
+                "Zapatilla Automobili Lamborghini. Pieza individual de la colección lifestyle. "
+                "Escudo Lamborghini y acabados premium."
+            )
             row.composition = "Cuero, gamuza, textil y suela de goma"
             row.care = CARE
-            row.image = urls[0]
-            row.images = urls  # all unique photos for this one shoe
-            row.colors = []  # individual shoe: no color picker
+            row.image = url
+            row.images = [url]  # one photo = one product
+            row.colors = []
             row.color_images = {}
             row.sizes = list(SIZES)
             row.options = [{"key": "size", "label": "Talla", "values": list(SIZES)}]
@@ -203,39 +165,42 @@ def main() -> None:
                 }
                 for size in SIZES
             ]
-            row.featured = True
+            row.featured = index <= 8
             row.compare_at = None
             row.active = True
-            print(
-                "PRODUCT",
-                group["id"],
-                "photos",
-                len(urls),
-                "colors",
-                row.colors,
-                "option_keys",
-                [item["key"] for item in row.options],
+
+            inv = session.scalar(
+                select(InventoryItemModel).where(InventoryItemModel.product_id == product_id)
             )
+            if inv:
+                inv.active = True
+                inv.quantity = max(int(inv.quantity or 0), 10)
+            else:
+                session.add(
+                    inventory_to_model(
+                        InventoryItem(
+                            id=f"inv-{product_id}",
+                            product_id=product_id,
+                            sku=f"LB-{product_id.upper()}",
+                            warehouse="Santiago",
+                            quantity=10,
+                            reserved=0,
+                            average_cost=45000,
+                            active=True,
+                        )
+                    )
+                )
+            print("PRODUCT", product_id, name, url)
+
         session.commit()
 
-    # Verify from DB
     with sf() as session:
-        rows = session.scalars(select(ProductModel).where(ProductModel.id.like("sn-wa-%"))).all()
-        total = 0
-        for row in rows:
-            imgs = list(row.images or [])
-            total += len(imgs)
-            print(
-                "CHECK",
-                row.id,
-                "images",
-                len(imgs),
-                "unique",
-                len(set(imgs)),
-                "colors",
-                row.colors,
-            )
-        print("DONE total_unique_slots", total)
+        active = session.scalars(
+            select(ProductModel).where(ProductModel.active.is_(True), ProductModel.id.like("sn-wa-%"))
+        ).all()
+        print("DONE active_sneakers", len(active))
+        for row in active:
+            print(" ", row.id, row.name, "images", len(row.images or []), "colors", row.colors)
 
 
 if __name__ == "__main__":
