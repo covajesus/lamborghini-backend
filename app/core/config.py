@@ -26,6 +26,7 @@ class Settings(BaseSettings):
         "https://www.lamborghinichile.cl",
         "https://lamborghini-chile.web.app",
         "https://lamborghini-admin.web.app",
+        "https://admin.lamborghinichile.cl",
     ]
 
     # Payment gateway credentials (Checkout Flex provider). Mode comes from admin settings.
