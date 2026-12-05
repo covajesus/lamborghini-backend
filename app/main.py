@@ -11,8 +11,14 @@ from app.core.config import get_settings
 from app.data.seed import seed_admin, seed_products
 from app.data.seed_admin_resources import (
     seed_categories,
+    seed_content_pages,
+    seed_faqs,
     seed_inventory,
     seed_payments,
+    seed_product_reviews,
+    seed_product_groups,
+    seed_product_lines,
+    seed_product_types,
     seed_roles,
     seed_settings,
     seed_slides,
@@ -22,10 +28,22 @@ from app.db.bootstrap import seed_database_if_empty
 from app.db.mappers import (
     category_to_entity,
     category_to_model,
+    content_page_to_entity,
+    content_page_to_model,
+    faq_to_entity,
+    faq_to_model,
     inventory_to_entity,
     inventory_to_model,
     payment_to_entity,
     payment_to_model,
+    product_review_to_entity,
+    product_review_to_model,
+    product_group_to_entity,
+    product_group_to_model,
+    product_line_to_entity,
+    product_line_to_model,
+    product_type_to_entity,
+    product_type_to_model,
     role_to_entity,
     role_to_model,
     setting_to_entity,
@@ -37,14 +55,27 @@ from app.db.mappers import (
 )
 from app.db.models import (
     CategoryModel,
+    ContentPageModel,
+    FaqItemModel,
     InventoryItemModel,
     PaymentModel,
+    ProductReviewModel,
+    ProductGroupModel,
+    ProductLineModel,
+    ProductTypeModel,
     RoleModel,
     SettingModel,
     SlideModel,
     StaffUserModel,
 )
+from app.repositories.audit_log_repository import InMemoryAuditLogRepository, SqlAuditLogRepository
+from app.repositories.order_repository import InMemoryOrderRepository, SqlOrderRepository
 from app.db.session import get_session_factory
+from app.repositories.location_repository import (
+    InMemoryLocationRepository,
+    SqlLocationRepository,
+    seed_location_entities,
+)
 from app.repositories.memory_repository import InMemoryRepository
 from app.repositories.product_repository import InMemoryProductRepository
 from app.repositories.sql_product_repository import SqlProductRepository
@@ -71,6 +102,15 @@ def _configure_memory() -> None:
         slides=InMemoryRepository(seed_slides()),
         categories=InMemoryRepository(seed_categories()),
         roles=InMemoryRepository(seed_roles()),
+        pages=InMemoryRepository(seed_content_pages()),
+        groups=InMemoryRepository(seed_product_groups()),
+        types=InMemoryRepository(seed_product_types()),
+        lines=InMemoryRepository(seed_product_lines()),
+        faqs=InMemoryRepository(seed_faqs()),
+        reviews=InMemoryRepository(seed_product_reviews()),
+        locations=InMemoryLocationRepository(*seed_location_entities()),
+        audit_logs=InMemoryAuditLogRepository(),
+        orders=InMemoryOrderRepository(),
     )
 
 
@@ -128,6 +168,45 @@ def _configure_sql() -> None:
             role_to_entity,
             role_to_model,
         ),
+        pages=SqlResourceRepository(
+            session_factory,
+            ContentPageModel,
+            content_page_to_entity,
+            content_page_to_model,
+        ),
+        groups=SqlResourceRepository(
+            session_factory,
+            ProductGroupModel,
+            product_group_to_entity,
+            product_group_to_model,
+        ),
+        types=SqlResourceRepository(
+            session_factory,
+            ProductTypeModel,
+            product_type_to_entity,
+            product_type_to_model,
+        ),
+        lines=SqlResourceRepository(
+            session_factory,
+            ProductLineModel,
+            product_line_to_entity,
+            product_line_to_model,
+        ),
+        faqs=SqlResourceRepository(
+            session_factory,
+            FaqItemModel,
+            faq_to_entity,
+            faq_to_model,
+        ),
+        reviews=SqlResourceRepository(
+            session_factory,
+            ProductReviewModel,
+            product_review_to_entity,
+            product_review_to_model,
+        ),
+        locations=SqlLocationRepository(session_factory),
+        audit_logs=SqlAuditLogRepository(session_factory),
+        orders=SqlOrderRepository(session_factory),
     )
 
 

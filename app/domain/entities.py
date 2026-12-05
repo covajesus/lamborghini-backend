@@ -76,6 +76,12 @@ class Payment:
     status: str
     paid_at: str
     active: bool = True
+    provider: str = ""
+    external_id: str = ""
+    customer_email: str = ""
+    customer_phone: str = ""
+    redirect_url: str = ""
+    provider_payload: dict = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -142,4 +148,171 @@ class Category:
     line: str
     image: str
     sort_order: int = 0
+    active: bool = True
+
+
+@dataclass(slots=True)
+class ContentPage:
+    """Editable storefront information page (footer / help content)."""
+
+    id: str
+    slug: str
+    name: str
+    kicker: str
+    title: str
+    paragraphs: list[str] = field(default_factory=list)
+    boutiques: list[dict] = field(default_factory=list)
+    faqs: list[dict] = field(default_factory=list)
+    sort_order: int = 0
+    active: bool = True
+
+
+@dataclass(slots=True)
+class FaqItem:
+    """Single FAQ question/answer shown on the storefront help page."""
+
+    id: str
+    topic: str
+    question: str
+    answer: str
+    sort_order: int = 0
+    active: bool = True
+
+
+@dataclass(slots=True)
+class ProductReview:
+    """Storefront product rating and comment."""
+
+    id: str
+    product_slug: str
+    author: str
+    rating: int
+    title: str
+    body: str
+    reviewed_at: str
+    active: bool = True
+
+
+@dataclass(slots=True)
+class ProductGroup:
+    """Product group taxonomy (e.g. Cabeza, Calzado)."""
+
+    id: str
+    slug: str
+    name: str
+    sort_order: int = 0
+    active: bool = True
+
+
+@dataclass(slots=True)
+class ProductType:
+    """Product type taxonomy (e.g. Gorra, Zapatillas)."""
+
+    id: str
+    slug: str
+    name: str
+    sort_order: int = 0
+    active: bool = True
+
+
+@dataclass(slots=True)
+class ProductLine:
+    """Product line taxonomy (e.g. caps, footwear)."""
+
+    id: str
+    slug: str
+    name: str
+    sort_order: int = 0
+    active: bool = True
+
+
+@dataclass(slots=True)
+class Region:
+    """Chile administrative region."""
+
+    id: str
+    slug: str
+    name: str
+    sort_order: int = 0
+    active: bool = True
+
+
+@dataclass(slots=True)
+class Commune:
+    """Chile commune belonging to a region."""
+
+    id: str
+    region_id: str
+    slug: str
+    name: str
+    sort_order: int = 0
+    active: bool = True
+
+
+@dataclass(slots=True)
+class StreetSuggestion:
+    """Street autocomplete suggestion for a commune."""
+
+    id: str
+    commune_id: str
+    street: str
+    active: bool = True
+
+
+@dataclass(slots=True)
+class CustomerAddress:
+    """Saved storefront shipping address keyed by customer email."""
+
+    id: str
+    email: str
+    recipient_name: str
+    street: str
+    region_id: str
+    commune_id: str
+    phone: str = ""
+    label: str = ""
+    is_default: bool = False
+    created_at: str = ""
+    active: bool = True
+
+
+@dataclass(slots=True)
+class AuditLog:
+    """Append-only admin/store activity record for audit trails."""
+
+    id: str
+    created_at: str
+    action: str
+    resource_type: str
+    summary: str
+    actor_id: str = ""
+    actor_email: str = ""
+    resource_id: str = ""
+    metadata: dict = field(default_factory=dict)
+    ip_address: str = ""
+
+
+@dataclass(slots=True)
+class Order:
+    """Persisted storefront purchase (payment may be simulated or via gateway)."""
+
+    id: str
+    reference: str
+    created_at: str
+    customer_name: str
+    customer_email: str
+    total: int
+    status: str
+    lines: list[dict] = field(default_factory=list)
+    customer_phone: str = ""
+    address_id: str = ""
+    address_snapshot: dict = field(default_factory=dict)
+    subtotal: int = 0
+    shipping: int = 0
+    tax: int = 0
+    payment_method: str = "simulated"
+    payment_provider: str = ""
+    external_order_id: str = ""
+    redirect_url: str = ""
+    provider_payload: dict = field(default_factory=dict)
     active: bool = True

@@ -1,21 +1,45 @@
 from app.db.models import (
     AdminUserModel,
+    AuditLogModel,
     CategoryModel,
+    OrderModel,
+    CommuneModel,
+    ContentPageModel,
+    CustomerAddressModel,
+    FaqItemModel,
     InventoryItemModel,
     PaymentModel,
+    ProductGroupModel,
+    ProductLineModel,
     ProductModel,
+    ProductReviewModel,
+    ProductTypeModel,
+    RegionModel,
     RoleModel,
     SettingModel,
     SlideModel,
     StaffUserModel,
+    StreetSuggestionModel,
 )
 from app.domain.entities import (
     AdminUser,
     Audience,
+    AuditLog,
     Category,
+    Order,
+    Commune,
+    ContentPage,
+    CustomerAddress,
+    FaqItem,
     InventoryItem,
     Payment,
     Product,
+    ProductGroup,
+    ProductLine,
+    ProductReview,
+    ProductType,
+    Region,
+    StreetSuggestion,
     Role,
     Setting,
     Slide,
@@ -163,6 +187,12 @@ def payment_to_entity(row: PaymentModel) -> Payment:
         status=row.status,
         paid_at=row.paid_at,
         active=row.active,
+        provider=getattr(row, "provider", "") or "",
+        external_id=getattr(row, "external_id", "") or "",
+        customer_email=getattr(row, "customer_email", "") or "",
+        customer_phone=getattr(row, "customer_phone", "") or "",
+        redirect_url=getattr(row, "redirect_url", "") or "",
+        provider_payload=dict(getattr(row, "provider_payload", None) or {}),
     )
 
 
@@ -180,6 +210,12 @@ def payment_to_model(entity: Payment) -> PaymentModel:
         status=entity.status,
         paid_at=entity.paid_at,
         active=entity.active,
+        provider=entity.provider or "",
+        external_id=entity.external_id or "",
+        customer_email=entity.customer_email or "",
+        customer_phone=entity.customer_phone or "",
+        redirect_url=entity.redirect_url or "",
+        provider_payload=dict(entity.provider_payload or {}),
     )
 
 
@@ -343,5 +379,323 @@ def category_to_model(entity: Category) -> CategoryModel:
         line=entity.line,
         image=entity.image,
         sort_order=entity.sort_order,
+        active=entity.active,
+    )
+
+
+def content_page_to_entity(row: ContentPageModel) -> ContentPage:
+    """
+    @param row: ORM content page row
+    @return: Domain ContentPage
+    """
+    return ContentPage(
+        id=row.id,
+        slug=row.slug,
+        name=row.name,
+        kicker=row.kicker,
+        title=row.title,
+        paragraphs=list(row.paragraphs or []),
+        boutiques=list(row.boutiques or []),
+        faqs=list(row.faqs or []),
+        sort_order=row.sort_order,
+        active=row.active,
+    )
+
+
+def content_page_to_model(entity: ContentPage) -> ContentPageModel:
+    """
+    @param entity: Domain ContentPage
+    @return: ORM content page row
+    """
+    return ContentPageModel(
+        id=entity.id,
+        slug=entity.slug,
+        name=entity.name,
+        kicker=entity.kicker,
+        title=entity.title,
+        paragraphs=list(entity.paragraphs or []),
+        boutiques=list(entity.boutiques or []),
+        faqs=list(entity.faqs or []),
+        sort_order=entity.sort_order,
+        active=entity.active,
+    )
+
+
+def faq_to_entity(row: FaqItemModel) -> FaqItem:
+    return FaqItem(
+        id=row.id,
+        topic=row.topic,
+        question=row.question,
+        answer=row.answer,
+        sort_order=row.sort_order,
+        active=row.active,
+    )
+
+
+def faq_to_model(entity: FaqItem) -> FaqItemModel:
+    return FaqItemModel(
+        id=entity.id,
+        topic=entity.topic,
+        question=entity.question,
+        answer=entity.answer,
+        sort_order=entity.sort_order,
+        active=entity.active,
+    )
+
+
+def product_review_to_entity(row: ProductReviewModel) -> ProductReview:
+    return ProductReview(
+        id=row.id,
+        product_slug=row.product_slug,
+        author=row.author,
+        rating=row.rating,
+        title=row.title,
+        body=row.body,
+        reviewed_at=row.reviewed_at,
+        active=row.active,
+    )
+
+
+def product_review_to_model(entity: ProductReview) -> ProductReviewModel:
+    return ProductReviewModel(
+        id=entity.id,
+        product_slug=entity.product_slug,
+        author=entity.author,
+        rating=entity.rating,
+        title=entity.title,
+        body=entity.body,
+        reviewed_at=entity.reviewed_at,
+        active=entity.active,
+    )
+
+
+def product_group_to_entity(row: ProductGroupModel) -> ProductGroup:
+    return ProductGroup(
+        id=row.id,
+        slug=row.slug,
+        name=row.name,
+        sort_order=row.sort_order,
+        active=row.active,
+    )
+
+
+def product_group_to_model(entity: ProductGroup) -> ProductGroupModel:
+    return ProductGroupModel(
+        id=entity.id,
+        slug=entity.slug,
+        name=entity.name,
+        sort_order=entity.sort_order,
+        active=entity.active,
+    )
+
+
+def product_type_to_entity(row: ProductTypeModel) -> ProductType:
+    return ProductType(
+        id=row.id,
+        slug=row.slug,
+        name=row.name,
+        sort_order=row.sort_order,
+        active=row.active,
+    )
+
+
+def product_type_to_model(entity: ProductType) -> ProductTypeModel:
+    return ProductTypeModel(
+        id=entity.id,
+        slug=entity.slug,
+        name=entity.name,
+        sort_order=entity.sort_order,
+        active=entity.active,
+    )
+
+
+def product_line_to_entity(row: ProductLineModel) -> ProductLine:
+    return ProductLine(
+        id=row.id,
+        slug=row.slug,
+        name=row.name,
+        sort_order=row.sort_order,
+        active=row.active,
+    )
+
+
+def product_line_to_model(entity: ProductLine) -> ProductLineModel:
+    return ProductLineModel(
+        id=entity.id,
+        slug=entity.slug,
+        name=entity.name,
+        sort_order=entity.sort_order,
+        active=entity.active,
+    )
+
+
+def region_to_entity(row: RegionModel) -> Region:
+    return Region(
+        id=row.id,
+        slug=row.slug,
+        name=row.name,
+        sort_order=row.sort_order,
+        active=row.active,
+    )
+
+
+def region_to_model(entity: Region) -> RegionModel:
+    return RegionModel(
+        id=entity.id,
+        slug=entity.slug,
+        name=entity.name,
+        sort_order=entity.sort_order,
+        active=entity.active,
+    )
+
+
+def commune_to_entity(row: CommuneModel) -> Commune:
+    return Commune(
+        id=row.id,
+        region_id=row.region_id,
+        slug=row.slug,
+        name=row.name,
+        sort_order=row.sort_order,
+        active=row.active,
+    )
+
+
+def commune_to_model(entity: Commune) -> CommuneModel:
+    return CommuneModel(
+        id=entity.id,
+        region_id=entity.region_id,
+        slug=entity.slug,
+        name=entity.name,
+        sort_order=entity.sort_order,
+        active=entity.active,
+    )
+
+
+def street_suggestion_to_entity(row: StreetSuggestionModel) -> StreetSuggestion:
+    return StreetSuggestion(
+        id=row.id,
+        commune_id=row.commune_id,
+        street=row.street,
+        active=row.active,
+    )
+
+
+def street_suggestion_to_model(entity: StreetSuggestion) -> StreetSuggestionModel:
+    return StreetSuggestionModel(
+        id=entity.id,
+        commune_id=entity.commune_id,
+        street=entity.street,
+        active=entity.active,
+    )
+
+
+def customer_address_to_entity(row: CustomerAddressModel) -> CustomerAddress:
+    return CustomerAddress(
+        id=row.id,
+        email=row.email,
+        recipient_name=row.recipient_name,
+        street=row.street,
+        region_id=row.region_id,
+        commune_id=row.commune_id,
+        phone=row.phone,
+        label=row.label,
+        is_default=row.is_default,
+        created_at=row.created_at,
+        active=row.active,
+    )
+
+
+def customer_address_to_model(entity: CustomerAddress) -> CustomerAddressModel:
+    return CustomerAddressModel(
+        id=entity.id,
+        email=entity.email,
+        recipient_name=entity.recipient_name,
+        street=entity.street,
+        region_id=entity.region_id,
+        commune_id=entity.commune_id,
+        phone=entity.phone,
+        label=entity.label,
+        is_default=entity.is_default,
+        created_at=entity.created_at,
+        active=entity.active,
+    )
+
+
+def audit_log_to_entity(row: AuditLogModel) -> AuditLog:
+    return AuditLog(
+        id=row.id,
+        created_at=row.created_at,
+        action=row.action,
+        resource_type=row.resource_type,
+        summary=row.summary,
+        actor_id=row.actor_id,
+        actor_email=row.actor_email,
+        resource_id=row.resource_id,
+        metadata=dict(row.metadata_json or {}),
+        ip_address=row.ip_address,
+    )
+
+
+def audit_log_to_model(entity: AuditLog) -> AuditLogModel:
+    return AuditLogModel(
+        id=entity.id,
+        created_at=entity.created_at,
+        action=entity.action,
+        resource_type=entity.resource_type,
+        resource_id=entity.resource_id,
+        actor_id=entity.actor_id,
+        actor_email=entity.actor_email,
+        summary=entity.summary,
+        metadata_json=dict(entity.metadata or {}),
+        ip_address=entity.ip_address,
+    )
+
+
+def order_to_entity(row: OrderModel) -> Order:
+    return Order(
+        id=row.id,
+        reference=row.reference,
+        created_at=row.created_at,
+        customer_name=row.customer_name,
+        customer_email=row.customer_email,
+        total=row.total,
+        status=row.status,
+        lines=list(row.lines or []),
+        customer_phone=row.customer_phone,
+        address_id=row.address_id,
+        address_snapshot=dict(row.address_snapshot or {}),
+        subtotal=row.subtotal,
+        shipping=row.shipping,
+        tax=row.tax,
+        payment_method=row.payment_method,
+        payment_provider=row.payment_provider,
+        external_order_id=row.external_order_id,
+        redirect_url=row.redirect_url,
+        provider_payload=dict(row.provider_payload or {}),
+        active=row.active,
+    )
+
+
+def order_to_model(entity: Order) -> OrderModel:
+    return OrderModel(
+        id=entity.id,
+        reference=entity.reference,
+        created_at=entity.created_at,
+        customer_name=entity.customer_name,
+        customer_email=entity.customer_email,
+        customer_phone=entity.customer_phone,
+        address_id=entity.address_id,
+        address_snapshot=dict(entity.address_snapshot or {}),
+        lines=list(entity.lines or []),
+        subtotal=entity.subtotal,
+        shipping=entity.shipping,
+        tax=entity.tax,
+        total=entity.total,
+        status=entity.status,
+        payment_method=entity.payment_method,
+        payment_provider=entity.payment_provider,
+        external_order_id=entity.external_order_id,
+        redirect_url=entity.redirect_url,
+        provider_payload=dict(entity.provider_payload or {}),
         active=entity.active,
     )

@@ -96,6 +96,8 @@ class SqlResourceRepository(Generic[TEntity, TModel]):
 
     def delete(self, item_id: str) -> None:
         """
+        Soft-delete when the model has an `active` column; otherwise hard-delete.
+
         @param item_id: Entity id
         @return: None
         """
@@ -103,5 +105,9 @@ class SqlResourceRepository(Generic[TEntity, TModel]):
             row = session.get(self._model_cls, item_id)
             if not row:
                 raise KeyError(item_id)
+            if hasattr(row, "active"):
+                row.active = False
+                session.commit()
+                return
             session.delete(row)
             session.commit()

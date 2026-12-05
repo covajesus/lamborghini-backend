@@ -6,8 +6,13 @@ from app.core.security import hash_password
 from app.data.seed import seed_products
 from app.data.seed_admin_resources import (
     seed_categories,
+    seed_content_pages,
     seed_inventory,
     seed_payments,
+    seed_faqs,
+    seed_product_groups,
+    seed_product_lines,
+    seed_product_types,
     seed_roles,
     seed_settings,
     seed_slides,
@@ -41,6 +46,11 @@ def build_client() -> TestClient:
         slides=InMemoryRepository(seed_slides()),
         categories=InMemoryRepository(seed_categories()),
         roles=InMemoryRepository(seed_roles()),
+        pages=InMemoryRepository(seed_content_pages()),
+        groups=InMemoryRepository(seed_product_groups()),
+        types=InMemoryRepository(seed_product_types()),
+        lines=InMemoryRepository(seed_product_lines()),
+        faqs=InMemoryRepository(seed_faqs()),
     )
     return TestClient(create_app())
 
@@ -105,6 +115,10 @@ def test_list_storefront_settings_public() -> None:
     keys = {item["key"] for item in payload}
     assert "store_name" in keys
     assert "social_instagram" in keys
+    assert "tax_percent" in keys
+    tax = next(item for item in payload if item["key"] == "tax_percent")
+    assert tax["label"] == "IVA (%)"
+    assert tax["group"] == "tax"
 
 
 def test_list_categories_public() -> None:

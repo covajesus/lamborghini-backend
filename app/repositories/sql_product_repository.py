@@ -96,12 +96,9 @@ class SqlProductRepository:
 
     def delete(self, product_id: str) -> None:
         """
+        Soft-delete a product (active=false). Row is kept for audit/history.
+
         @param product_id: Product identifier
         @return: None
         """
-        with self._session_factory() as session:
-            row = session.get(ProductModel, product_id)
-            if not row:
-                raise KeyError(product_id)
-            session.delete(row)
-            session.commit()
+        self.update(product_id, active=False)

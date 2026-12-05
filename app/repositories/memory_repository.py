@@ -71,9 +71,15 @@ class InMemoryRepository(Generic[T]):
 
     def delete(self, item_id: str) -> None:
         """
+        Soft-delete when the entity has an `active` flag; otherwise hard-delete.
+
         @param item_id: Entity id
         @return: None
         """
-        if item_id not in self._items:
+        current = self._items.get(item_id)
+        if not current:
             raise KeyError(item_id)
+        if hasattr(current, "active"):
+            self.update(item_id, active=False)
+            return
         del self._items[item_id]

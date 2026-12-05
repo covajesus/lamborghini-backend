@@ -90,11 +90,11 @@ class InMemoryProductRepository:
 
     def delete(self, product_id: str) -> None:
         """
-        Remove a product by id.
+        Soft-delete a product (active=false). Row is kept for audit/history.
 
         @param product_id: Product identifier
         @return: None
         """
         if product_id not in self._items:
             raise KeyError(product_id)
-        del self._items[product_id]
+        self.update(product_id, active=False)

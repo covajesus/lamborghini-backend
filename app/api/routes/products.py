@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
-from app.api.deps import get_current_admin, get_product_service
-from app.domain.entities import Audience, Product
+from app.api.deps import get_audit_log_service, get_current_admin, get_product_service
+from app.api.routes.audit_logs import client_ip
+from app.domain.entities import AdminUser, Audience, Product
 from app.schemas.product import ProductCreate, ProductRead, ProductUpdate
+from app.services.audit_log_service import AuditLogService
 from app.services.product_service import ProductService
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -46,35 +48,71 @@ def get_product(product_id: str, service: ProductService = Depends(get_product_s
 @router.post("", response_model=ProductRead, status_code=status.HTTP_201_CREATED)
 def create_product(
     payload: ProductCreate,
-    _: object = Depends(get_current_admin),
+    request: Request,
+    admin: AdminUser = Depends(get_current_admin),
     service: ProductService = Depends(get_product_service),
+    audit: AuditLogService = Depends(get_audit_log_service),
 ) -> ProductRead:
     try:
-        return to_read(service.create_product(payload))
+        created = service.create_product(payload)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    audit.record(
+        action="create",
+        resource_type="products",
+        resource_id=created.id,
+        summary=f"Created product {created.name}",
+        actor=admin,
+        metadata={"slug": created.slug},
+        ip_address=client_ip(request),
+    )
+    return to_read(created)
 
 
 @router.patch("/{product_id}", response_model=ProductRead)
 def update_product(
     product_id: str,
     payload: ProductUpdate,
-    _: object = Depends(get_current_admin),
+    request: Request,
+    admin: AdminUser = Depends(get_current_admin),
     service: ProductService = Depends(get_product_service),
+    audit: AuditLogService = Depends(get_audit_log_service),
 ) -> ProductRead:
+    changes = payload.model_dump(exclude_unset=True)
     try:
-        return to_read(service.update_product(product_id, payload))
+        updated = service.update_product(product_id, payload)
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found") from exc
+    audit.record(
+        action="update",
+        resource_type="products",
+        resource_id=product_id,
+        summary=f"Updated product {updated.name}",
+        actor=admin,
+        metadata={"fields": sorted(changes.keys())},
+        ip_address=client_ip(request),
+    )
+    return to_read(updated)
 
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_product(
     product_id: str,
-    _: object = Depends(get_current_admin),
+    request: Request,
+    admin: AdminUser = Depends(get_current_admin),
     service: ProductService = Depends(get_product_service),
+    audit: AuditLogService = Depends(get_audit_log_service),
 ) -> None:
     try:
         service.delete_product(product_id)
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found") from exc
+    audit.record(
+        action="delete",
+        resource_type="products",
+        resource_id=product_id,
+        summary=f"Soft-deleted product {product_id} (and linked inventory/reviews)",
+        actor=admin,
+        metadata={"soft_delete": True},
+        ip_address=client_ip(request),
+    )

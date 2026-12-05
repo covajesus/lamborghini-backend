@@ -5,6 +5,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import decode_access_token
 from app.domain.entities import AdminUser
+from app.repositories.audit_log_repository import InMemoryAuditLogRepository
+from app.services.audit_log_service import AuditLogService
 from app.services.auth_service import AuthService
 from app.services.product_service import ProductService
 
@@ -19,6 +21,15 @@ _setting_repo: Any = None
 _slides_repo: Any = None
 _categories_repo: Any = None
 _roles_repo: Any = None
+_pages_repo: Any = None
+_groups_repo: Any = None
+_types_repo: Any = None
+_lines_repo: Any = None
+_faqs_repo: Any = None
+_reviews_repo: Any = None
+_location_repo: Any = None
+_audit_log_repo: Any = None
+_order_repo: Any = None
 
 
 def configure_repositories(
@@ -31,6 +42,15 @@ def configure_repositories(
     slides: Any = None,
     categories: Any = None,
     roles: Any = None,
+    pages: Any = None,
+    groups: Any = None,
+    types: Any = None,
+    lines: Any = None,
+    faqs: Any = None,
+    reviews: Any = None,
+    locations: Any = None,
+    audit_logs: Any = None,
+    orders: Any = None,
 ) -> None:
     """
     Register repository implementations for dependency injection.
@@ -44,9 +64,20 @@ def configure_repositories(
     @param slides: Slides repository instance
     @param categories: Categories repository instance
     @param roles: Roles repository instance
+    @param pages: Content pages repository instance
+    @param groups: Product groups repository instance
+    @param types: Product types repository instance
+    @param lines: Product lines repository instance
+    @param faqs: FAQ items repository instance
+    @param reviews: Product reviews repository instance
+    @param locations: Location catalog + customer addresses repository
+    @param audit_logs: Audit log repository instance
+    @param orders: Storefront orders repository instance
     @return: None
     """
-    global _product_repo, _user_repo, _inventory_repo, _payment_repo, _staff_repo, _setting_repo, _slides_repo, _categories_repo, _roles_repo
+    global _product_repo, _user_repo, _inventory_repo, _payment_repo, _staff_repo, _setting_repo, _slides_repo, _categories_repo, _roles_repo, _pages_repo, _groups_repo, _types_repo, _lines_repo, _faqs_repo, _reviews_repo, _location_repo, _audit_log_repo, _order_repo
+    from app.repositories.order_repository import InMemoryOrderRepository
+
     _product_repo = products
     _user_repo = users
     _inventory_repo = inventory
@@ -56,17 +87,32 @@ def configure_repositories(
     _slides_repo = slides
     _categories_repo = categories
     _roles_repo = roles
+    _pages_repo = pages
+    _groups_repo = groups
+    _types_repo = types
+    _lines_repo = lines
+    _faqs_repo = faqs
+    _reviews_repo = reviews
+    _location_repo = locations
+    _audit_log_repo = audit_logs if audit_logs is not None else InMemoryAuditLogRepository()
+    _order_repo = orders if orders is not None else InMemoryOrderRepository()
 
 
 def get_product_service() -> ProductService:
     """
     Provide a ProductService bound to the configured product repository.
 
+    Soft-delete cascades to inventory and reviews when those repos are configured.
+
     @return: ProductService instance
     """
     if _product_repo is None:
         raise RuntimeError("Product repository is not configured")
-    return ProductService(_product_repo)
+    return ProductService(
+        _product_repo,
+        inventory_repo=_inventory_repo,
+        reviews_repo=_reviews_repo,
+    )
 
 
 def get_auth_service() -> AuthService:
@@ -141,6 +187,97 @@ def get_roles_repo() -> Any:
     if _roles_repo is None:
         raise RuntimeError("Roles repository is not configured")
     return _roles_repo
+
+
+def get_pages_repo() -> Any:
+    """
+    @return: Content pages repository
+    """
+    if _pages_repo is None:
+        raise RuntimeError("Pages repository is not configured")
+    return _pages_repo
+
+
+def get_groups_repo() -> Any:
+    """
+    @return: Product groups repository
+    """
+    if _groups_repo is None:
+        raise RuntimeError("Groups repository is not configured")
+    return _groups_repo
+
+
+def get_types_repo() -> Any:
+    """
+    @return: Product types repository
+    """
+    if _types_repo is None:
+        raise RuntimeError("Types repository is not configured")
+    return _types_repo
+
+
+def get_lines_repo() -> Any:
+    """
+    @return: Product lines repository
+    """
+    if _lines_repo is None:
+        raise RuntimeError("Lines repository is not configured")
+    return _lines_repo
+
+
+def get_faqs_repo() -> Any:
+    """
+    @return: FAQ items repository
+    """
+    if _faqs_repo is None:
+        raise RuntimeError("FAQs repository is not configured")
+    return _faqs_repo
+
+
+def get_reviews_repo() -> Any:
+    """
+    @return: Product reviews repository
+    """
+    if _reviews_repo is None:
+        raise RuntimeError("Reviews repository is not configured")
+    return _reviews_repo
+
+
+def get_location_repo() -> Any:
+    """
+    @return: Location catalog + customer addresses repository
+    """
+    if _location_repo is None:
+        raise RuntimeError("Location repository is not configured")
+    return _location_repo
+
+
+def get_audit_log_repo() -> Any:
+    """
+    @return: Audit log repository
+    """
+    if _audit_log_repo is None:
+        return InMemoryAuditLogRepository()
+    return _audit_log_repo
+
+
+def get_order_repo() -> Any:
+    """
+    @return: Orders repository
+    """
+    if _order_repo is None:
+        from app.repositories.order_repository import InMemoryOrderRepository
+
+        return InMemoryOrderRepository()
+    return _order_repo
+
+
+def get_audit_log_service(repo: Any = Depends(get_audit_log_repo)) -> AuditLogService:
+    """
+    @param repo: Audit log repository
+    @return: Audit log service
+    """
+    return AuditLogService(repo)
 
 
 def get_current_admin(

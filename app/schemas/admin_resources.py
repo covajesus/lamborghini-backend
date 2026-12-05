@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 class InventoryCreate(BaseModel):
     id: str | None = None
     product_id: str
-    sku: str
+    sku: str | None = None
     warehouse: str
     quantity: int = Field(ge=0)
     reserved: int = Field(default=0, ge=0)
@@ -20,6 +20,7 @@ class InventoryUpdate(BaseModel):
     reserved: int | None = Field(default=None, ge=0)
     average_cost: float | None = Field(default=None, ge=0)
     incoming_quantity: int | None = Field(default=None, ge=0)
+    outgoing_quantity: int | None = Field(default=None, ge=0)
     unit_cost: float | None = Field(default=None, ge=0)
     active: bool | None = None
 
@@ -45,6 +46,12 @@ class PaymentCreate(BaseModel):
     status: str
     paid_at: str
     active: bool = True
+    provider: str = ""
+    external_id: str = ""
+    customer_email: str = ""
+    customer_phone: str = ""
+    redirect_url: str = ""
+    provider_payload: dict = Field(default_factory=dict)
 
 
 class PaymentUpdate(BaseModel):
@@ -55,6 +62,12 @@ class PaymentUpdate(BaseModel):
     status: str | None = None
     paid_at: str | None = None
     active: bool | None = None
+    provider: str | None = None
+    external_id: str | None = None
+    customer_email: str | None = None
+    customer_phone: str | None = None
+    redirect_url: str | None = None
+    provider_payload: dict | None = None
 
 
 class PaymentRead(PaymentCreate):
@@ -140,5 +153,35 @@ class SettingUpdate(BaseModel):
 
 
 class SettingRead(SettingCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+
+
+class ContentPageCreate(BaseModel):
+    id: str | None = None
+    slug: str = Field(min_length=2, max_length=80)
+    name: str = Field(min_length=2, max_length=120)
+    kicker: str = ""
+    title: str = Field(min_length=1, max_length=200)
+    paragraphs: list[str] = Field(default_factory=list)
+    boutiques: list[dict] = Field(default_factory=list)
+    faqs: list[dict] = Field(default_factory=list)
+    sort_order: int = 0
+    active: bool = True
+
+
+class ContentPageUpdate(BaseModel):
+    slug: str | None = Field(default=None, min_length=2, max_length=80)
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    kicker: str | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    paragraphs: list[str] | None = None
+    boutiques: list[dict] | None = None
+    faqs: list[dict] | None = None
+    sort_order: int | None = None
+    active: bool | None = None
+
+
+class ContentPageRead(ContentPageCreate):
     model_config = ConfigDict(from_attributes=True)
     id: str
