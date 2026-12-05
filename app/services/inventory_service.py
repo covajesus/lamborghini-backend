@@ -36,7 +36,7 @@ class InventoryService:
         """
         return self._repository.list()
 
-    def get_item(self, item_id: str) -> InventoryItem | None:
+    def get_item(self, item_id: int) -> InventoryItem | None:
         """
         @param item_id: Inventory id
         @return: Inventory item or None
@@ -48,8 +48,9 @@ class InventoryService:
         @return: Next autonumeric inventory code
         """
         items = self._repository.list()
-        values = [item.id for item in items] + [item.sku for item in items]
-        return _max_numeric_code(values) + 1
+        ids = [int(item.id) for item in items if item.id]
+        skus = [item.sku for item in items]
+        return max([0, *ids, _max_numeric_code(skus)]) + 1
 
     def create_item(self, payload: InventoryCreate) -> InventoryItem:
         """
@@ -58,12 +59,12 @@ class InventoryService:
         """
         data = payload.model_dump()
         auto_number = self.next_auto_number()
-        data["id"] = data.get("id") or str(auto_number)
+        data["id"] = data.get("id") or None
         sku = str(data.get("sku") or "").strip()
         data["sku"] = sku or str(auto_number)
         return self._repository.create(InventoryItem(**data))
 
-    def update_item(self, item_id: str, payload: InventoryUpdate) -> InventoryItem:
+    def update_item(self, item_id: int, payload: InventoryUpdate) -> InventoryItem:
         """
         @param item_id: Inventory id
         @param payload: Update DTO (supports optional stock receipt)
@@ -102,7 +103,7 @@ class InventoryService:
 
         return self._repository.update(item_id, **changes)
 
-    def delete_item(self, item_id: str) -> None:
+    def delete_item(self, item_id: int) -> None:
         """
         @param item_id: Inventory id
         @return: None
@@ -116,7 +117,7 @@ class InventoryService:
         """
         return max(0, int(item.quantity) - int(item.reserved or 0))
 
-    def find_stock_row(self, product_id: str, *, required_qty: int) -> InventoryItem:
+    def find_stock_row(self, product_id: int, *, required_qty: int) -> InventoryItem:
         """
         Pick an active inventory row for a product with enough sellable stock.
 
@@ -136,7 +137,7 @@ class InventoryService:
                 return item
         raise ValueError(f"Insufficient stock for product {product_id}")
 
-    def decrement_product_stock(self, product_id: str, quantity: int) -> InventoryItem:
+    def decrement_product_stock(self, product_id: int, quantity: int) -> InventoryItem:
         """
         Decrease on-hand stock for a catalog product (checkout / sale).
 
@@ -149,4 +150,65 @@ class InventoryService:
             raise ValueError("Quantity must be positive")
         item = self.find_stock_row(product_id, required_qty=amount)
         return self.update_item(item.id, InventoryUpdate(outgoing_quantity=amount))
+
+    def reserve_stock(self, item_id: int, quantity: int) -> InventoryItem:
+        """
+        Hold units for an unpaid checkout session.
+
+        @param item_id: Inventory row id
+        @param quantity: Units to reserve
+        @return: Updated inventory item
+        """
+        amount = int(quantity)
+        if amount <= 0:
+            raise ValueError("Quantity must be positive")
+        current = self._repository.get_by_id(item_id)
+        if not current:
+            raise KeyError(item_id)
+        if self.available_quantity(current) < amount:
+            raise ValueError("Insufficient stock to reserve")
+        return self._repository.update(item_id, reserved=int(current.reserved or 0) + amount)
+
+    def release_reservation(self, item_id: int, quantity: int) -> InventoryItem:
+        """
+        Release previously reserved units (rejected / cancelled checkout).
+
+        @param item_id: Inventory row id
+        @param quantity: Units to release
+        @return: Updated inventory item
+        """
+        amount = int(quantity)
+        if amount <= 0:
+            raise ValueError("Quantity must be positive")
+        current = self._repository.get_by_id(item_id)
+        if not current:
+            raise KeyError(item_id)
+        next_reserved = max(0, int(current.reserved or 0) - amount)
+        return self._repository.update(item_id, reserved=next_reserved)
+
+    def commit_reservation(self, item_id: int, quantity: int) -> InventoryItem:
+        """
+        Convert reserved units into sold stock (paid checkout).
+
+        @param item_id: Inventory row id
+        @param quantity: Units to commit
+        @return: Updated inventory item
+        """
+        amount = int(quantity)
+        if amount <= 0:
+            raise ValueError("Quantity must be positive")
+        current = self._repository.get_by_id(item_id)
+        if not current:
+            raise KeyError(item_id)
+        reserved = int(current.reserved or 0)
+        if reserved < amount:
+            raise ValueError("Cannot commit more than reserved quantity")
+        next_qty = int(current.quantity) - amount
+        if next_qty < 0:
+            raise ValueError("Insufficient on-hand stock to commit reservation")
+        return self._repository.update(
+            item_id,
+            quantity=next_qty,
+            reserved=reserved - amount,
+        )
 

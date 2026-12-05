@@ -22,54 +22,28 @@ def seed_inventory() -> list[InventoryItem]:
     """
     One inventory row per catalog product so storefront purchases can decrement stock.
     """
+    by_slug = {product.slug: product for product in seed_products()}
     overrides = {
-        "cap-02": InventoryItem(
-            id="inv-1",
-            product_id="cap-02",
-            sku="LB-H02-01",
-            warehouse="Santiago",
-            quantity=42,
-            reserved=3,
-            average_cost=18500,
-        ),
-        "cap-01": InventoryItem(
-            id="inv-2",
-            product_id="cap-01",
-            sku="LB-H-CREAM",
-            warehouse="Santiago",
-            quantity=28,
-            reserved=1,
-            average_cost=21000,
-        ),
-        "sn-01": InventoryItem(
-            id="inv-3",
-            product_id="sn-01",
-            sku="LB-SN-CREAM",
-            warehouse="Viña del Mar",
-            quantity=15,
-            reserved=2,
-            average_cost=42000,
-        ),
-        "bx-01": InventoryItem(
-            id="inv-4",
-            product_id="bx-01",
-            sku="LB-BX-6PACK",
-            warehouse="Santiago",
-            quantity=60,
-            reserved=8,
-            average_cost=12500,
-        ),
+        "gorra-all-black-premium": dict(sku="LB-H02-01", warehouse="Santiago", quantity=42, reserved=3, average_cost=18500),
+        "gorra-crema-oliva": dict(sku="LB-H-CREAM", warehouse="Santiago", quantity=28, reserved=1, average_cost=21000),
     }
     items: list[InventoryItem] = []
-    for product in seed_products():
-        if product.id in overrides:
-            items.append(overrides[product.id])
+    for index, product in enumerate(seed_products(), start=1):
+        extra = overrides.get(product.slug)
+        if extra:
+            items.append(
+                InventoryItem(
+                    id=index,
+                    product_id=int(product.id or index),
+                    **extra,
+                )
+            )
             continue
         items.append(
             InventoryItem(
-                id=f"inv-{product.id}",
-                product_id=product.id,
-                sku=f"LB-{product.id.upper()}",
+                id=index,
+                product_id=int(product.id or index),
+                sku=f"LB-{index:03d}",
                 warehouse="Santiago",
                 quantity=25,
                 reserved=0,
@@ -86,9 +60,9 @@ def seed_payments() -> list[Payment]:
 
 def seed_staff_users() -> list[StaffUser]:
     return [
-        StaffUser(id="staff-1", full_name="Store Admin", email="admin@example.com", role="admin", phone="+56 9 1111 1111"),
-        StaffUser(id="staff-2", full_name="Valentina Soto", email="valentina@example.com", role="editor", phone="+56 9 2222 2222"),
-        StaffUser(id="staff-3", full_name="Mateo Silva", email="mateo@example.com", role="viewer", phone="+56 9 3333 3333", active=False),
+        StaffUser(id=1, full_name="Store Admin", email="admin@example.com", role="admin", phone="+56 9 1111 1111"),
+        StaffUser(id=2, full_name="Valentina Soto", email="valentina@example.com", role="editor", phone="+56 9 2222 2222"),
+        StaffUser(id=3, full_name="Mateo Silva", email="mateo@example.com", role="viewer", phone="+56 9 3333 3333", active=False),
     ]
 
 
@@ -116,7 +90,7 @@ def seed_roles() -> list[Role]:
     ]
     return [
         Role(
-            id="role-admin",
+            id=4,
             key="admin",
             name="Admin",
             description="Acceso total al administrador: usuarios, roles, catálogo y configuraciones.",
@@ -126,7 +100,7 @@ def seed_roles() -> list[Role]:
             active=True,
         ),
         Role(
-            id="role-editor",
+            id=5,
             key="editor",
             name="Editor",
             description="Puede gestionar catálogo, slider, inventario y pagos. Sin acceso a usuarios ni roles.",
@@ -136,7 +110,7 @@ def seed_roles() -> list[Role]:
             active=True,
         ),
         Role(
-            id="role-viewer",
+            id=6,
             key="viewer",
             name="Viewer",
             description="Solo lectura en catálogo, inventario y pagos. No puede crear ni editar.",
@@ -150,61 +124,61 @@ def seed_roles() -> list[Role]:
 
 def seed_settings() -> list[Setting]:
     return [
-        Setting(id="set-1", key="store_name", label="Nombre de tienda", value="Lamborghini Colección", group="general"),
-        Setting(id="set-2", key="currency", label="Moneda", value="CLP", group="general"),
-        Setting(id="set-3", key="free_shipping_from", label="Despacho gratis desde", value="250000", group="shipping"),
-        Setting(id="set-4", key="support_email", label="Correo soporte", value="soporte@example.com", group="contact"),
+        Setting(id=7, key="store_name", label="Nombre de tienda", value="Lamborghini Colección", group="general"),
+        Setting(id=8, key="currency", label="Moneda", value="CLP", group="general"),
+        Setting(id=9, key="free_shipping_from", label="Despacho gratis desde", value="250000", group="shipping"),
+        Setting(id=10, key="support_email", label="Correo soporte", value="soporte@example.com", group="contact"),
         Setting(
-            id="set-tax-amount",
+            id=11,
             key="tax_percent",
             label="IVA (%)",
             value="19",
             group="tax",
         ),
         Setting(
-            id="set-social-instagram",
+            id=12,
             key="social_instagram",
             label="Instagram (URL)",
             value="https://www.instagram.com/lamborghini/",
             group="social",
         ),
         Setting(
-            id="set-social-facebook",
+            id=13,
             key="social_facebook",
             label="Facebook (URL)",
             value="https://www.facebook.com/Lamborghini/",
             group="social",
         ),
         Setting(
-            id="set-social-tiktok",
+            id=14,
             key="social_tiktok",
             label="TikTok (URL)",
             value="https://www.tiktok.com/@lamborghini",
             group="social",
         ),
         Setting(
-            id="set-social-youtube",
+            id=15,
             key="social_youtube",
             label="YouTube (URL)",
             value="https://www.youtube.com/user/Lamborghini",
             group="social",
         ),
         Setting(
-            id="set-social-x",
+            id=16,
             key="social_x",
             label="X / Twitter (URL)",
             value="https://x.com/Lamborghini",
             group="social",
         ),
         Setting(
-            id="set-gateway-checkout-flex-enabled",
+            id=17,
             key="payment_gateway_checkout_flex_enabled",
             label="Checkout Flex activo",
             value="true",
             group="payment_gateways",
         ),
         Setting(
-            id="set-gateway-checkout-flex-sandbox",
+            id=18,
             key="payment_gateway_checkout_flex_sandbox",
             label="Checkout Flex sandbox",
             value="true",
@@ -216,7 +190,7 @@ def seed_settings() -> list[Setting]:
 def seed_slides() -> list[Slide]:
     return [
         Slide(
-            id="slide-1",
+            id=19,
             sort_order=1,
             kicker="Lamborghini",
             title="MISMA\nACTITUD",
@@ -227,7 +201,7 @@ def seed_slides() -> list[Slide]:
             image_position="center center",
         ),
         Slide(
-            id="slide-2",
+            id=20,
             sort_order=2,
             kicker="Lamborghini",
             title="ITALIAN\nDESIGN",
@@ -238,7 +212,7 @@ def seed_slides() -> list[Slide]:
             image_position="center 42%",
         ),
         Slide(
-            id="slide-3",
+            id=21,
             sort_order=3,
             kicker="Lamborghini",
             title="PASO\nFIRME",
@@ -249,7 +223,7 @@ def seed_slides() -> list[Slide]:
             image_position="center 40%",
         ),
         Slide(
-            id="slide-4",
+            id=22,
             sort_order=4,
             kicker="Lamborghini",
             title="SEIS\nLEYENDAS",
@@ -265,7 +239,7 @@ def seed_slides() -> list[Slide]:
 def seed_categories() -> list[Category]:
     return [
         Category(
-            id="cat-men",
+            id=23,
             slug="men",
             name="Hombre",
             line="Calzado, ropa interior y lifestyle de pista.",
@@ -273,7 +247,7 @@ def seed_categories() -> list[Category]:
             sort_order=1,
         ),
         Category(
-            id="cat-accessories",
+            id=24,
             slug="accessories",
             name="Accesorios",
             line="Gorras premium: Italian Design, ajuste metálico y escudo.",
@@ -286,7 +260,7 @@ def seed_categories() -> list[Category]:
 def seed_content_pages() -> list[ContentPage]:
     return [
         ContentPage(
-            id="page-story",
+            id=25,
             slug="story",
             name="Historia",
             kicker="La casa",
@@ -299,7 +273,7 @@ def seed_content_pages() -> list[ContentPage]:
             sort_order=1,
         ),
         ContentPage(
-            id="page-stores",
+            id=26,
             slug="stores",
             name="Tiendas",
             kicker="Salas",
@@ -330,7 +304,7 @@ def seed_content_pages() -> list[ContentPage]:
             sort_order=2,
         ),
         ContentPage(
-            id="page-shipping",
+            id=27,
             slug="shipping",
             name="Despachos",
             kicker="Política",
@@ -339,7 +313,7 @@ def seed_content_pages() -> list[ContentPage]:
             sort_order=3,
         ),
         ContentPage(
-            id="page-returns",
+            id=28,
             slug="returns",
             name="Cambios",
             kicker="Política",
@@ -348,7 +322,7 @@ def seed_content_pages() -> list[ContentPage]:
             sort_order=4,
         ),
         ContentPage(
-            id="page-questions",
+            id=29,
             slug="questions",
             name="Preguntas",
             kicker="Ayuda",
@@ -358,7 +332,7 @@ def seed_content_pages() -> list[ContentPage]:
             sort_order=5,
         ),
         ContentPage(
-            id="page-contact",
+            id=30,
             slug="contact",
             name="Contacto",
             kicker="Escribir",
@@ -367,7 +341,7 @@ def seed_content_pages() -> list[ContentPage]:
             sort_order=6,
         ),
         ContentPage(
-            id="page-terms",
+            id=31,
             slug="terms",
             name="Términos",
             kicker="Legal",
@@ -376,7 +350,7 @@ def seed_content_pages() -> list[ContentPage]:
             sort_order=7,
         ),
         ContentPage(
-            id="page-privacy",
+            id=32,
             slug="privacy",
             name="Privacidad",
             kicker="Legal",
@@ -390,42 +364,42 @@ def seed_content_pages() -> list[ContentPage]:
 def seed_faqs() -> list[FaqItem]:
     return [
         FaqItem(
-            id="faq-envio-llegada",
+            id=33,
             topic="Envíos",
             question="¿Cuándo llega el pedido?",
             answer="Lo preparamos en 1 a 2 días hábiles. En la zona central suele llegar entre 2 y 5 días hábiles.",
             sort_order=1,
         ),
         FaqItem(
-            id="faq-envio-gratis",
+            id=34,
             topic="Envíos",
             question="¿El envío es gratis?",
             answer="Sí, en compras sobre $250.000 a todo Chile. Bajo ese monto el envío es $8.990.",
             sort_order=2,
         ),
         FaqItem(
-            id="faq-cambio-talla",
+            id=35,
             topic="Cambios",
             question="¿Puedo cambiar la talla?",
             answer="Tienes 30 días, con la prenda sin uso y con etiqueta. En tienda o coordinando el retiro.",
             sort_order=3,
         ),
         FaqItem(
-            id="faq-cambio-cuero",
+            id=36,
             topic="Cambios",
             question="¿El cuero se cambia?",
             answer="Sí, si no tiene marcas de uso. El cuero no vuelve a stock si ya se usó.",
             sort_order=4,
         ),
         FaqItem(
-            id="faq-talla",
+            id=37,
             topic="Tallas",
             question="¿Cómo elijo la talla?",
             answer="La sastrería va al cuerpo. Si dudas entre dos, elige la mayor: el cuero no cede como el punto.",
             sort_order=5,
         ),
         FaqItem(
-            id="faq-pago",
+            id=38,
             topic="Esta web",
             question="¿El pago se cobra?",
             answer="No. Esta vitrina es una demostración. El pedido no se cobra, no se boletea y no se despacha.",
@@ -437,7 +411,7 @@ def seed_faqs() -> list[FaqItem]:
 def seed_product_reviews() -> list[ProductReview]:
     return [
         ProductReview(
-            id="rev-1",
+            id=39,
             product_slug="zapatilla-crema-oliva",
             author="Camila R.",
             rating=5,
@@ -446,7 +420,7 @@ def seed_product_reviews() -> list[ProductReview]:
             reviewed_at="2026-09-12",
         ),
         ProductReview(
-            id="rev-2",
+            id=40,
             product_slug="zapatilla-crema-oliva",
             author="Andrés M.",
             rating=4,
@@ -455,7 +429,7 @@ def seed_product_reviews() -> list[ProductReview]:
             reviewed_at="2026-08-03",
         ),
         ProductReview(
-            id="rev-3",
+            id=41,
             product_slug="zapatilla-crema-oliva",
             author="Valentina P.",
             rating=5,
@@ -464,7 +438,7 @@ def seed_product_reviews() -> list[ProductReview]:
             reviewed_at="2026-07-21",
         ),
         ProductReview(
-            id="rev-4",
+            id=42,
             product_slug="gorra-shield-negro",
             author="Cliente Lamborghini",
             rating=5,
@@ -473,7 +447,7 @@ def seed_product_reviews() -> list[ProductReview]:
             reviewed_at="2026-06-18",
         ),
         ProductReview(
-            id="rev-5",
+            id=43,
             product_slug="gorra-shield-negro",
             author="Cliente verificado",
             rating=4,
@@ -486,24 +460,24 @@ def seed_product_reviews() -> list[ProductReview]:
 
 def seed_product_groups() -> list[ProductGroup]:
     return [
-        ProductGroup(id="group-cabeza", slug="cabeza", name="Cabeza", sort_order=1),
-        ProductGroup(id="group-calzado", slug="calzado", name="Calzado", sort_order=2),
-        ProductGroup(id="group-ropa-interior", slug="ropa-interior", name="Ropa interior", sort_order=3),
+        ProductGroup(id=44, slug="cabeza", name="Cabeza", sort_order=1),
+        ProductGroup(id=45, slug="calzado", name="Calzado", sort_order=2),
+        ProductGroup(id=46, slug="ropa-interior", name="Ropa interior", sort_order=3),
     ]
 
 
 def seed_product_types() -> list[ProductType]:
     return [
-        ProductType(id="type-gorra", slug="gorra", name="Gorra", sort_order=1),
-        ProductType(id="type-zapatillas", slug="zapatillas", name="Zapatillas", sort_order=2),
-        ProductType(id="type-boxer", slug="boxer", name="Bóxer", sort_order=3),
+        ProductType(id=47, slug="gorra", name="Gorra", sort_order=1),
+        ProductType(id=48, slug="zapatillas", name="Zapatillas", sort_order=2),
+        ProductType(id=49, slug="boxer", name="Bóxer", sort_order=3),
     ]
 
 
 def seed_product_lines() -> list[ProductLine]:
     return [
-        ProductLine(id="line-caps", slug="caps", name="Accesorios", sort_order=1),
-        ProductLine(id="line-footwear", slug="footwear", name="Calzado", sort_order=2),
-        ProductLine(id="line-heritage", slug="heritage", name="Herencia", sort_order=3),
-        ProductLine(id="line-icons", slug="icons", name="Seis Íconos", sort_order=4),
+        ProductLine(id=50, slug="caps", name="Accesorios", sort_order=1),
+        ProductLine(id=51, slug="footwear", name="Calzado", sort_order=2),
+        ProductLine(id=52, slug="heritage", name="Herencia", sort_order=3),
+        ProductLine(id=53, slug="icons", name="Seis Íconos", sort_order=4),
     ]

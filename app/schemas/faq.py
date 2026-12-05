@@ -2,7 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class FaqCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     topic: str = Field(min_length=1, max_length=120)
     question: str = Field(min_length=1, max_length=255)
     answer: str = Field(min_length=1)
@@ -20,4 +20,4 @@ class FaqUpdate(BaseModel):
 
 class FaqRead(FaqCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int

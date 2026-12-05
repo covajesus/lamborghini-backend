@@ -1,7 +1,5 @@
 from datetime import datetime, timezone
 from typing import Any
-from uuid import uuid4
-
 from app.domain.entities import AdminUser, AuditLog
 
 
@@ -19,7 +17,7 @@ class AuditLogService:
         summary: str,
         actor: AdminUser | None = None,
         actor_email: str = "",
-        resource_id: str = "",
+        resource_id: int | str = 0,
         metadata: dict | None = None,
         ip_address: str = "",
     ) -> AuditLog:
@@ -38,14 +36,14 @@ class AuditLogService:
         """
         email = (actor.email if actor else actor_email or "").strip().lower()
         entry = AuditLog(
-            id=str(uuid4()),
+            id=None,
             created_at=datetime.now(timezone.utc).isoformat(),
             action=action,
             resource_type=resource_type,
             summary=summary[:500],
-            actor_id=actor.id if actor else "",
+            actor_id=int(actor.id or 0) if actor else 0,
             actor_email=email,
-            resource_id=resource_id or "",
+            resource_id=int(resource_id or 0),
             metadata=dict(metadata or {}),
             ip_address=ip_address or "",
         )

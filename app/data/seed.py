@@ -14,7 +14,7 @@ ONE = ["Única"]
 def seed_products() -> list[Product]:
     products = [
         Product(
-            id="cap-01",
+            id=1,
             slug="gorra-crema-oliva",
             name="Gorra Crema Oliva",
             audience=Audience.ACCESSORIES,
@@ -34,7 +34,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="cap-02",
+            id=2,
             slug="gorra-all-black-premium",
             name="Gorra All Black Premium",
             audience=Audience.ACCESSORIES,
@@ -54,7 +54,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="cap-03",
+            id=3,
             slug="gorra-dk-grey",
             name="Gorra DK Grey",
             audience=Audience.ACCESSORIES,
@@ -74,7 +74,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="cap-04",
+            id=4,
             slug="gorra-lt-grey",
             name="Gorra LT Grey",
             audience=Audience.ACCESSORIES,
@@ -93,7 +93,7 @@ def seed_products() -> list[Product]:
             sizes=ONE,
         ),
         Product(
-            id="cap-05",
+            id=5,
             slug="gorra-white-sport",
             name="Gorra White Sport",
             audience=Audience.ACCESSORIES,
@@ -113,7 +113,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="cap-06",
+            id=6,
             slug="gorra-white-grey",
             name="Gorra White / Grey",
             audience=Audience.ACCESSORIES,
@@ -132,7 +132,7 @@ def seed_products() -> list[Product]:
             sizes=ONE,
         ),
         Product(
-            id="cap-07",
+            id=7,
             slug="gorra-navy-cream",
             name="Gorra Navy Cream",
             audience=Audience.ACCESSORIES,
@@ -151,7 +151,7 @@ def seed_products() -> list[Product]:
             sizes=ONE,
         ),
         Product(
-            id="cap-08",
+            id=8,
             slug="gorra-dk-grey-orange",
             name="Gorra DK Grey / Orange",
             audience=Audience.ACCESSORIES,
@@ -170,7 +170,7 @@ def seed_products() -> list[Product]:
             sizes=ONE,
         ),
         Product(
-            id="cap-09",
+            id=9,
             slug="gorra-crema-mujer",
             name="Gorra Crema Oliva",
             audience=Audience.WOMEN,
@@ -188,7 +188,7 @@ def seed_products() -> list[Product]:
             sizes=ONE,
         ),
         Product(
-            id="sn-01",
+            id=10,
             slug="zapatilla-crema-oliva",
             name="Zapatilla Crema Oliva",
             audience=Audience.MEN,
@@ -208,7 +208,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="sn-02",
+            id=11,
             slug="zapatilla-dk-grey",
             name="Zapatilla DK Grey",
             audience=Audience.MEN,
@@ -228,7 +228,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="sn-03",
+            id=12,
             slug="zapatilla-lt-grey",
             name="Zapatilla LT Grey",
             audience=Audience.MEN,
@@ -244,7 +244,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="sn-04",
+            id=13,
             slug="zapatilla-white-sport",
             name="Zapatilla White Sport",
             audience=Audience.MEN,
@@ -264,7 +264,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="sn-05",
+            id=14,
             slug="zapatilla-navy",
             name="Zapatilla Navy",
             audience=Audience.MEN,
@@ -280,7 +280,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="sn-06",
+            id=15,
             slug="zapatilla-white-grey",
             name="Zapatilla White / Grey",
             audience=Audience.MEN,
@@ -296,7 +296,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="sn-07",
+            id=16,
             slug="zapatilla-dk-grey-orange",
             name="Zapatilla DK Grey / Orange",
             audience=Audience.MEN,
@@ -315,7 +315,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="sn-08",
+            id=17,
             slug="zapatilla-crema-mujer",
             name="Zapatilla Crema Oliva",
             audience=Audience.WOMEN,
@@ -332,7 +332,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="sn-09",
+            id=18,
             slug="zapatilla-white-mujer",
             name="Zapatilla White Sport",
             audience=Audience.WOMEN,
@@ -348,7 +348,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="bx-01",
+            id=19,
             slug="pack-6-boxer-icons",
             name="Pack 6 Boxer Trunk — Six Icons",
             audience=Audience.MEN,
@@ -370,7 +370,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="cap-10",
+            id=20,
             slug="gorra-dk-grey-mujer",
             name="Gorra DK Grey",
             audience=Audience.WOMEN,
@@ -387,7 +387,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="cap-11",
+            id=21,
             slug="gorra-white-sport-mujer",
             name="Gorra White Sport",
             audience=Audience.WOMEN,
@@ -403,7 +403,7 @@ def seed_products() -> list[Product]:
             sizes=ONE,
         ),
         Product(
-            id="cap-12",
+            id=22,
             slug="gorra-navy-cream-mujer",
             name="Gorra Navy Cream",
             audience=Audience.WOMEN,
@@ -419,7 +419,7 @@ def seed_products() -> list[Product]:
             sizes=ONE,
         ),
         Product(
-            id="cap-13",
+            id=23,
             slug="gorra-all-black-oferta",
             name="Gorra All Black — Oferta",
             audience=Audience.ACCESSORIES,
@@ -437,7 +437,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="sn-10",
+            id=24,
             slug="zapatilla-dk-grey-mujer",
             name="Zapatilla DK Grey",
             audience=Audience.WOMEN,
@@ -454,7 +454,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="sn-11",
+            id=25,
             slug="zapatilla-navy-mujer",
             name="Zapatilla Navy",
             audience=Audience.WOMEN,
@@ -470,7 +470,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="sn-12",
+            id=26,
             slug="zapatilla-orange-mujer",
             name="Zapatilla DK Grey / Orange",
             audience=Audience.WOMEN,
@@ -486,7 +486,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="sn-13",
+            id=27,
             slug="zapatilla-white-grey-mujer",
             name="Zapatilla White / Grey",
             audience=Audience.WOMEN,
@@ -502,7 +502,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="sn-14",
+            id=28,
             slug="zapatilla-crema-oferta",
             name="Zapatilla Crema Oliva — Oferta",
             audience=Audience.MEN,
@@ -520,7 +520,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="sn-15",
+            id=29,
             slug="zapatilla-lt-grey-oferta",
             name="Zapatilla LT Grey — Oferta",
             audience=Audience.MEN,
@@ -537,7 +537,7 @@ def seed_products() -> list[Product]:
             sizes=SHOES,
         ),
         Product(
-            id="bx-02",
+            id=30,
             slug="pack-6-boxer-icons-night",
             name="Pack 6 Boxer Trunk — Night Icons",
             audience=Audience.MEN,
@@ -558,7 +558,7 @@ def seed_products() -> list[Product]:
             featured=True,
         ),
         Product(
-            id="cap-14",
+            id=31,
             slug="gorra-crema-heritage-oferta",
             name="Gorra Crema Oliva — Oferta",
             audience=Audience.ACCESSORIES,
@@ -581,7 +581,7 @@ def seed_products() -> list[Product]:
 def seed_admin() -> AdminUser:
     settings = get_settings()
     return AdminUser(
-        id="admin-1",
+        id=1,
         email=settings.admin_email,
         full_name="Store Admin",
         hashed_password=hash_password(settings.admin_password),

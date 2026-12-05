@@ -108,7 +108,7 @@ def main() -> None:
             urls = [copy_upload(path) for path in paths]
             product = ensure_variant_structure(
                 Product(
-                    id=group["id"],
+                    id=None,
                     slug=group["slug"],
                     name=group["name"],
                     audience=Audience.MEN,
@@ -147,7 +147,7 @@ def main() -> None:
             product.images = urls
             product.image = urls[0]
 
-            existing = session.get(ProductModel, group["id"])
+            existing = session.scalar(select(ProductModel).where(ProductModel.slug == group["slug"]))
             row = product_to_model(product)
             if existing:
                 existing.slug = row.slug
@@ -171,13 +171,16 @@ def main() -> None:
                 existing.compare_at = row.compare_at
                 existing.active = row.active
                 session.add(existing)
-                print("UPDATED", group["id"], "images", len(urls), "variants", len(product.variants))
+                product_id = existing.id
+                print("UPDATED", group["slug"], "id", product_id, "images", len(urls), "variants", len(product.variants))
             else:
                 session.add(row)
-                print("CREATED", group["id"], "images", len(urls))
+                session.flush()
+                product_id = row.id
+                print("CREATED", group["slug"], "id", product_id, "images", len(urls))
 
             inv = session.scalar(
-                select(InventoryItemModel).where(InventoryItemModel.product_id == group["id"])
+                select(InventoryItemModel).where(InventoryItemModel.product_id == product_id)
             )
             if inv:
                 inv.active = True
@@ -186,9 +189,9 @@ def main() -> None:
                 session.add(
                     inventory_to_model(
                         InventoryItem(
-                            id=f"inv-{group['id']}",
-                            product_id=group["id"],
-                            sku=f"LB-{group['id'].upper()}",
+                            id=None,
+                            product_id=int(product_id),
+                            sku=f"LB-{str(group['id']).upper()}",
                             warehouse="Santiago",
                             quantity=20,
                             reserved=0,
@@ -197,7 +200,7 @@ def main() -> None:
                         )
                     )
                 )
-            created.append(group["id"])
+            created.append(product_id)
         session.commit()
         active = session.scalar(
             select(func.count()).select_from(ProductModel).where(ProductModel.active.is_(True))

@@ -27,7 +27,7 @@ def test_normalize_derives_colors_sizes_and_color_images() -> None:
 
 def test_ensure_variant_structure_from_legacy_lists() -> None:
     product = Product(
-        id="p1",
+        id=1,
         slug="p1",
         name="P1",
         audience=Audience.MEN,

@@ -32,7 +32,7 @@ def build_client() -> TestClient:
         InMemoryUserRepository(
             [
                 AdminUser(
-                    id="admin-1",
+                    id=1,
                     email=settings.admin_email,
                     full_name="Store Admin",
                     hashed_password=hash_password(settings.admin_password),

@@ -1,6 +1,5 @@
 from copy import deepcopy
 from dataclasses import fields, replace
-from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -8,15 +7,20 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.mappers import order_to_entity, order_to_model
 from app.db.models import OrderModel
 from app.domain.entities import Order
+from app.repositories.memory_repository import _next_int_id
 
 
 class InMemoryOrderRepository:
     """In-memory order store for tests."""
 
     def __init__(self, seed: list[Order] | None = None) -> None:
-        self._items: dict[str, Order] = {}
+        self._items: dict[int, Order] = {}
         for item in seed or []:
-            self._items[item.id] = deepcopy(item)
+            item_id = item.id
+            if item_id is None or int(item_id) == 0:
+                item_id = _next_int_id(self._items)
+                item = replace(item, id=item_id)
+            self._items[int(item_id)] = deepcopy(item)
 
     def list(self, *, active_only: bool = False) -> list[Order]:
         rows = list(self._items.values())
@@ -25,8 +29,8 @@ class InMemoryOrderRepository:
         rows.sort(key=lambda row: row.created_at, reverse=True)
         return [deepcopy(row) for row in rows]
 
-    def get_by_id(self, item_id: str) -> Order | None:
-        item = self._items.get(item_id)
+    def get_by_id(self, item_id: int) -> Order | None:
+        item = self._items.get(int(item_id))
         return deepcopy(item) if item else None
 
     def get_by_reference(self, reference: str) -> Order | None:
@@ -42,7 +46,9 @@ class InMemoryOrderRepository:
         return None
 
     def create(self, item: Order) -> Order:
-        item_id = item.id or str(uuid4())
+        item_id = int(item.id) if item.id not in (None, 0) else 0
+        if not item_id:
+            item_id = _next_int_id(self._items)
         stored = deepcopy(item)
         stored.id = item_id
         if item_id in self._items:
@@ -50,14 +56,15 @@ class InMemoryOrderRepository:
         self._items[item_id] = stored
         return deepcopy(stored)
 
-    def update(self, item_id: str, **changes) -> Order:
-        current = self._items.get(item_id)
+    def update(self, item_id: int, **changes) -> Order:
+        key = int(item_id)
+        current = self._items.get(key)
         if not current:
             raise KeyError(item_id)
         allowed = {field.name for field in fields(current)}
-        payload = {key: value for key, value in changes.items() if key in allowed and value is not None}
+        payload = {name: value for name, value in changes.items() if name in allowed and value is not None}
         updated = replace(current, **payload)
-        self._items[item_id] = updated
+        self._items[key] = updated
         return deepcopy(updated)
 
 
@@ -75,9 +82,9 @@ class SqlOrderRepository:
                 rows = [row for row in rows if row.active]
             return [order_to_entity(row) for row in rows]
 
-    def get_by_id(self, item_id: str) -> Order | None:
+    def get_by_id(self, item_id: int) -> Order | None:
         with self._session_factory() as session:
-            row = session.get(OrderModel, item_id)
+            row = session.get(OrderModel, int(item_id))
             return order_to_entity(row) if row else None
 
     def get_by_reference(self, reference: str) -> Order | None:
@@ -94,11 +101,11 @@ class SqlOrderRepository:
 
     def create(self, item: Order) -> Order:
         with self._session_factory() as session:
-            item_id = item.id or str(uuid4())
-            if session.get(OrderModel, item_id):
+            item_id = int(item.id) if item.id not in (None, 0) else 0
+            if item_id and session.get(OrderModel, item_id):
                 raise ValueError(f"Id already exists: {item_id}")
             entity = Order(
-                id=item_id,
+                id=item_id or None,
                 reference=item.reference,
                 created_at=item.created_at,
                 customer_name=item.customer_name,
@@ -107,7 +114,7 @@ class SqlOrderRepository:
                 status=item.status,
                 lines=item.lines,
                 customer_phone=item.customer_phone,
-                address_id=item.address_id,
+                address_id=int(item.address_id or 0),
                 address_snapshot=item.address_snapshot,
                 subtotal=item.subtotal,
                 shipping=item.shipping,
@@ -125,9 +132,9 @@ class SqlOrderRepository:
             session.refresh(row)
             return order_to_entity(row)
 
-    def update(self, item_id: str, **changes) -> Order:
+    def update(self, item_id: int, **changes) -> Order:
         with self._session_factory() as session:
-            row = session.get(OrderModel, item_id)
+            row = session.get(OrderModel, int(item_id))
             if not row:
                 raise KeyError(item_id)
             for key, value in changes.items():

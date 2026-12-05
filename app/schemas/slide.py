@@ -2,7 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class SlideCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     sort_order: int = Field(default=0, ge=0)
     kicker: str
     title: str
@@ -28,4 +28,4 @@ class SlideUpdate(BaseModel):
 
 class SlideRead(SlideCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int

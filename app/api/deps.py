@@ -30,6 +30,8 @@ _reviews_repo: Any = None
 _location_repo: Any = None
 _audit_log_repo: Any = None
 _order_repo: Any = None
+_checkout_session_repo: Any = None
+_order_status_repo: Any = None
 
 
 def configure_repositories(
@@ -51,6 +53,8 @@ def configure_repositories(
     locations: Any = None,
     audit_logs: Any = None,
     orders: Any = None,
+    checkout_sessions: Any = None,
+    order_statuses: Any = None,
 ) -> None:
     """
     Register repository implementations for dependency injection.
@@ -73,10 +77,14 @@ def configure_repositories(
     @param locations: Location catalog + customer addresses repository
     @param audit_logs: Audit log repository instance
     @param orders: Storefront orders repository instance
+    @param checkout_sessions: Pending checkout session repository
+    @param order_statuses: Order status catalog repository
     @return: None
     """
-    global _product_repo, _user_repo, _inventory_repo, _payment_repo, _staff_repo, _setting_repo, _slides_repo, _categories_repo, _roles_repo, _pages_repo, _groups_repo, _types_repo, _lines_repo, _faqs_repo, _reviews_repo, _location_repo, _audit_log_repo, _order_repo
+    global _product_repo, _user_repo, _inventory_repo, _payment_repo, _staff_repo, _setting_repo, _slides_repo, _categories_repo, _roles_repo, _pages_repo, _groups_repo, _types_repo, _lines_repo, _faqs_repo, _reviews_repo, _location_repo, _audit_log_repo, _order_repo, _checkout_session_repo, _order_status_repo
+    from app.repositories.checkout_session_repository import InMemoryCheckoutSessionRepository
     from app.repositories.order_repository import InMemoryOrderRepository
+    from app.repositories.order_status_repository import InMemoryOrderStatusRepository
 
     _product_repo = products
     _user_repo = users
@@ -96,6 +104,12 @@ def configure_repositories(
     _location_repo = locations
     _audit_log_repo = audit_logs if audit_logs is not None else InMemoryAuditLogRepository()
     _order_repo = orders if orders is not None else InMemoryOrderRepository()
+    _checkout_session_repo = (
+        checkout_sessions if checkout_sessions is not None else InMemoryCheckoutSessionRepository()
+    )
+    _order_status_repo = (
+        order_statuses if order_statuses is not None else InMemoryOrderStatusRepository()
+    )
 
 
 def get_product_service() -> ProductService:
@@ -272,6 +286,28 @@ def get_order_repo() -> Any:
     return _order_repo
 
 
+def get_checkout_session_repo() -> Any:
+    """
+    @return: Checkout session repository
+    """
+    if _checkout_session_repo is None:
+        from app.repositories.checkout_session_repository import InMemoryCheckoutSessionRepository
+
+        return InMemoryCheckoutSessionRepository()
+    return _checkout_session_repo
+
+
+def get_order_status_repo() -> Any:
+    """
+    @return: Order status catalog repository
+    """
+    if _order_status_repo is None:
+        from app.repositories.order_status_repository import InMemoryOrderStatusRepository
+
+        return InMemoryOrderStatusRepository()
+    return _order_status_repo
+
+
 def get_audit_log_service(repo: Any = Depends(get_audit_log_repo)) -> AuditLogService:
     """
     @param repo: Audit log repository
@@ -297,7 +333,11 @@ def get_current_admin(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc
     if _user_repo is None:
         raise RuntimeError("User repository is not configured")
-    user = _user_repo.get_by_id(str(payload.get("sub")))
+    try:
+        user_id = int(payload.get("sub"))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc
+    user = _user_repo.get_by_id(user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     return user

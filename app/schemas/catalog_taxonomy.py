@@ -2,7 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class TaxonomyCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     slug: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=120)
     sort_order: int = Field(default=0, ge=0)
@@ -18,4 +18,4 @@ class TaxonomyUpdate(BaseModel):
 
 class TaxonomyRead(TaxonomyCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int

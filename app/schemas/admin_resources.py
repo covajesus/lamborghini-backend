@@ -2,8 +2,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class InventoryCreate(BaseModel):
-    id: str | None = None
-    product_id: str
+    id: int | None = None
+    product_id: int
     sku: str | None = None
     warehouse: str
     quantity: int = Field(ge=0)
@@ -13,7 +13,7 @@ class InventoryCreate(BaseModel):
 
 
 class InventoryUpdate(BaseModel):
-    product_id: str | None = None
+    product_id: int | None = None
     sku: str | None = None
     warehouse: str | None = None
     quantity: int | None = Field(default=None, ge=0)
@@ -27,8 +27,8 @@ class InventoryUpdate(BaseModel):
 
 class InventoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    id: str
-    product_id: str
+    id: int
+    product_id: int
     sku: str
     warehouse: str
     quantity: int
@@ -38,7 +38,7 @@ class InventoryRead(BaseModel):
 
 
 class PaymentCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     reference: str
     customer_name: str
     amount: int = Field(gt=0)
@@ -72,11 +72,11 @@ class PaymentUpdate(BaseModel):
 
 class PaymentRead(PaymentCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int
 
 
 class StaffUserCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     full_name: str
     email: EmailStr
     role: str
@@ -94,11 +94,11 @@ class StaffUserUpdate(BaseModel):
 
 class StaffUserRead(StaffUserCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int
 
 
 class RoleCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     key: str = Field(min_length=2, max_length=60)
     name: str = Field(min_length=2, max_length=120)
     description: str = ""
@@ -119,7 +119,7 @@ class RoleUpdate(BaseModel):
 
 class RoleRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int
     key: str
     name: str
     description: str = ""
@@ -136,7 +136,7 @@ class PermissionRead(BaseModel):
 
 
 class SettingCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     key: str
     label: str
     value: str
@@ -154,11 +154,11 @@ class SettingUpdate(BaseModel):
 
 class SettingRead(SettingCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int
 
 
 class ContentPageCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     slug: str = Field(min_length=2, max_length=80)
     name: str = Field(min_length=2, max_length=120)
     kicker: str = ""
@@ -184,4 +184,4 @@ class ContentPageUpdate(BaseModel):
 
 class ContentPageRead(ContentPageCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int

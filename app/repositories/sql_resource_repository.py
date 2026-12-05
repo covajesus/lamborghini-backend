@@ -1,7 +1,6 @@
 from collections.abc import Callable
 from dataclasses import is_dataclass, replace
 from typing import Any, Generic, TypeVar
-from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -48,13 +47,13 @@ class SqlResourceRepository(Generic[TEntity, TModel]):
                 rows = [row for row in rows if getattr(row, "active", True)]
             return [self._to_entity(row) for row in rows]
 
-    def get_by_id(self, item_id: str) -> TEntity | None:
+    def get_by_id(self, item_id: int) -> TEntity | None:
         """
         @param item_id: Entity id
         @return: Entity or None
         """
         with self._session_factory() as session:
-            row = session.get(self._model_cls, item_id)
+            row = session.get(self._model_cls, int(item_id))
             return self._to_entity(row) if row else None
 
     def create(self, item: TEntity) -> TEntity:
@@ -63,25 +62,29 @@ class SqlResourceRepository(Generic[TEntity, TModel]):
         @return: Stored entity
         """
         with self._session_factory() as session:
-            item_id = getattr(item, "id", None) or str(uuid4())
-            if session.get(self._model_cls, item_id):
-                raise ValueError(f"Id already exists: {item_id}")
-            if is_dataclass(item) and getattr(item, "id", None) != item_id:
-                item = replace(item, id=item_id)  # type: ignore[arg-type]
+            raw_id = getattr(item, "id", None)
+            item_id = int(raw_id) if raw_id not in (None, "", 0, "0") else 0
+            if item_id:
+                if session.get(self._model_cls, item_id):
+                    raise ValueError(f"Id already exists: {item_id}")
+                if is_dataclass(item) and getattr(item, "id", None) != item_id:
+                    item = replace(item, id=item_id)  # type: ignore[arg-type]
+            elif is_dataclass(item) and getattr(item, "id", None) not in (None, 0):
+                item = replace(item, id=None)  # type: ignore[arg-type]
             row = self._to_model(item)
             session.add(row)
             session.commit()
             session.refresh(row)
             return self._to_entity(row)
 
-    def update(self, item_id: str, **changes: Any) -> TEntity:
+    def update(self, item_id: int, **changes: Any) -> TEntity:
         """
         @param item_id: Entity id
         @param changes: Fields to update
         @return: Updated entity
         """
         with self._session_factory() as session:
-            row = session.get(self._model_cls, item_id)
+            row = session.get(self._model_cls, int(item_id))
             if not row:
                 raise KeyError(item_id)
             for key, value in changes.items():
@@ -94,7 +97,7 @@ class SqlResourceRepository(Generic[TEntity, TModel]):
             session.refresh(row)
             return self._to_entity(row)
 
-    def delete(self, item_id: str) -> None:
+    def delete(self, item_id: int) -> None:
         """
         Soft-delete when the model has an `active` column; otherwise hard-delete.
 
@@ -102,7 +105,7 @@ class SqlResourceRepository(Generic[TEntity, TModel]):
         @return: None
         """
         with self._session_factory() as session:
-            row = session.get(self._model_cls, item_id)
+            row = session.get(self._model_cls, int(item_id))
             if not row:
                 raise KeyError(item_id)
             if hasattr(row, "active"):

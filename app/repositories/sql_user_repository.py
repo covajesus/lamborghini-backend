@@ -27,13 +27,13 @@ class SqlUserRepository:
                 row = session.scalar(select(AdminUserModel).where(AdminUserModel.email == email))
             return admin_to_entity(row) if row else None
 
-    def get_by_id(self, user_id: str) -> AdminUser | None:
+    def get_by_id(self, user_id: int) -> AdminUser | None:
         """
         @param user_id: Admin identifier
         @return: AdminUser or None
         """
         with self._session_factory() as session:
-            row = session.get(AdminUserModel, user_id)
+            row = session.get(AdminUserModel, int(user_id))
             return admin_to_entity(row) if row else None
 
     def create(self, user: AdminUser) -> AdminUser:

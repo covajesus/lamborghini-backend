@@ -46,7 +46,7 @@ def build_client() -> TestClient:
         InMemoryUserRepository(
             [
                 AdminUser(
-                    id="admin-1",
+                    id=1,
                     email=settings.admin_email,
                     full_name="Store Admin",
                     hashed_password=hash_password(settings.admin_password),
@@ -82,23 +82,23 @@ def auth_headers(client: TestClient) -> dict[str, str]:
 
 def test_checkout_decrements_stock() -> None:
     client = build_client()
-    before = next(item for item in client.get("/api/v1/inventory", headers=auth_headers(client)).json() if item["product_id"] == "cap-01")
+    before = next(item for item in client.get("/api/v1/inventory", headers=auth_headers(client)).json() if item["product_id"] == 1)
     response = client.post(
         "/api/v1/checkout/complete",
         json={
             "customer": {"name": "Ana Pérez", "email": "ana@example.com", "phone": "+56911111111"},
-            "address_id": "addr-1",
-            "lines": [{"product_id": "cap-01", "qty": 2, "variant_id": "v1", "unit_price": 99000, "name": "Gorra"}],
+            "address_id": 1,
+            "lines": [{"product_id": 1, "qty": 2, "variant_id": "v1", "unit_price": 99000, "name": "Gorra"}],
         },
     )
     assert response.status_code == 200
     body = response.json()
     assert body["reference"].startswith("LB-")
-    assert body["decremented"][0]["product_id"] == "cap-01"
+    assert body["decremented"][0]["product_id"] == 1
     assert body["decremented"][0]["quantity"] == 2
     assert body["decremented"][0]["remaining"] == before["quantity"] - 2
 
-    after = next(item for item in client.get("/api/v1/inventory", headers=auth_headers(client)).json() if item["product_id"] == "cap-01")
+    after = next(item for item in client.get("/api/v1/inventory", headers=auth_headers(client)).json() if item["product_id"] == 1)
     assert after["quantity"] == before["quantity"] - 2
 
 
@@ -108,7 +108,7 @@ def test_checkout_rejects_insufficient_stock() -> None:
         "/api/v1/checkout/complete",
         json={
             "customer": {"name": "Ana Pérez", "email": "ana@example.com", "phone": "+56911111111"},
-            "lines": [{"product_id": "cap-01", "qty": 9999}],
+            "lines": [{"product_id": 1, "qty": 9999}],
         },
     )
     assert response.status_code == 409
@@ -117,20 +117,20 @@ def test_checkout_rejects_insufficient_stock() -> None:
 
 def test_checkout_aggregates_variant_lines_by_product() -> None:
     client = build_client()
-    before = next(item for item in client.get("/api/v1/inventory", headers=auth_headers(client)).json() if item["product_id"] == "sn-01")
+    before = next(item for item in client.get("/api/v1/inventory", headers=auth_headers(client)).json() if item["product_id"] == 10)
     response = client.post(
         "/api/v1/checkout/complete",
         json={
             "customer": {"name": "Ana Pérez", "email": "ana@example.com"},
             "lines": [
-                {"product_id": "sn-01", "qty": 1, "variant_id": "a"},
-                {"product_id": "sn-01", "qty": 2, "variant_id": "b"},
+                {"product_id": 10, "qty": 1, "variant_id": "a"},
+                {"product_id": 10, "qty": 2, "variant_id": "b"},
             ],
         },
     )
     assert response.status_code == 200
     assert response.json()["decremented"][0]["quantity"] == 3
-    after = next(item for item in client.get("/api/v1/inventory", headers=auth_headers(client)).json() if item["product_id"] == "sn-01")
+    after = next(item for item in client.get("/api/v1/inventory", headers=auth_headers(client)).json() if item["product_id"] == 10)
     assert after["quantity"] == before["quantity"] - 3
 
 

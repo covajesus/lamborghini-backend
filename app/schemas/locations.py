@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 class RegionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: int
     slug: str
     name: str
     sort_order: int = 0
@@ -14,8 +14,8 @@ class RegionRead(BaseModel):
 class CommuneRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
-    region_id: str
+    id: int
+    region_id: int
     slug: str
     name: str
     sort_order: int = 0
@@ -25,8 +25,8 @@ class CommuneRead(BaseModel):
 class StreetSuggestionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
-    commune_id: str
+    id: int
+    commune_id: int
     street: str
     active: bool = True
 
@@ -36,8 +36,8 @@ class CustomerAddressCreate(BaseModel):
     recipient_name: str = Field(min_length=1, max_length=160)
     phone: str = Field(default="", max_length=60)
     street: str = Field(min_length=1, max_length=255)
-    region_id: str = Field(min_length=1, max_length=64)
-    commune_id: str = Field(min_length=1, max_length=64)
+    region_id: int = Field(gt=0)
+    commune_id: int = Field(gt=0)
     label: str = Field(default="", max_length=120)
     is_default: bool = False
 
@@ -45,13 +45,13 @@ class CustomerAddressCreate(BaseModel):
 class CustomerAddressRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: int
     email: EmailStr
     recipient_name: str
     phone: str = ""
     street: str
-    region_id: str
-    commune_id: str
+    region_id: int
+    commune_id: int
     label: str = ""
     is_default: bool = False
     created_at: str = ""

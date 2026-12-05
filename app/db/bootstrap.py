@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -60,93 +62,133 @@ from app.db.models import (
 from app.repositories.location_repository import seed_location_entities
 
 
+def _without_id(item):
+    """Let AUTO_INCREMENT assign PKs for new seed rows."""
+    if getattr(item, "id", None) is None:
+        return item
+    return replace(item, id=None)
+
+
 def seed_database_if_empty(session_factory: sessionmaker[Session]) -> None:
     """
-    Insert default catalog/admin data when tables are empty.
+    Insert default catalog/admin data when business keys are missing.
 
-    @param session_factory: SQLAlchemy session factory
-    @return: None
+    After UUID→int remapping, seed numeric ids no longer match existing rows,
+    so emptiness checks use stable keys (slug/key/email/product_id).
     """
     with session_factory() as session:
-        existing_product_ids = set(session.scalars(select(ProductModel.id)).all())
+        existing_product_slugs = set(session.scalars(select(ProductModel.slug)).all())
         for item in seed_products():
-            if item.id not in existing_product_ids:
-                session.add(product_to_model(item))
+            if item.slug not in existing_product_slugs:
+                session.add(product_to_model(_without_id(item)))
+                existing_product_slugs.add(item.slug)
 
         admin_count = session.scalar(select(func.count()).select_from(AdminUserModel)) or 0
         if admin_count == 0:
-            session.add(admin_to_model(seed_admin()))
+            session.add(admin_to_model(_without_id(seed_admin())))
 
-        existing_inventory_product_ids = set(session.scalars(select(InventoryItemModel.product_id)).all())
+        existing_inventory_product_ids = set(
+            session.scalars(select(InventoryItemModel.product_id)).all()
+        )
+        # Map seed product slug → current DB id for inventory rows.
+        slug_to_id = {
+            slug: pid
+            for slug, pid in session.execute(select(ProductModel.slug, ProductModel.id)).all()
+        }
         for item in seed_inventory():
-            if item.product_id not in existing_inventory_product_ids:
-                session.add(inventory_to_model(item))
-                existing_inventory_product_ids.add(item.product_id)
+            # seed inventory still references sequential product ids from seed_products;
+            # resolve via seed product list order when possible.
+            seed_products_list = seed_products()
+            product = next((p for p in seed_products_list if p.id == item.product_id), None)
+            real_product_id = slug_to_id.get(product.slug) if product else None
+            if real_product_id is None:
+                continue
+            if real_product_id in existing_inventory_product_ids:
+                continue
+            session.add(
+                inventory_to_model(
+                    replace(_without_id(item), product_id=real_product_id)
+                )
+            )
+            existing_inventory_product_ids.add(real_product_id)
 
         payment_count = session.scalar(select(func.count()).select_from(PaymentModel)) or 0
         if payment_count == 0:
-            session.add_all([payment_to_model(item) for item in seed_payments()])
+            session.add_all([payment_to_model(_without_id(item)) for item in seed_payments()])
 
         staff_count = session.scalar(select(func.count()).select_from(StaffUserModel)) or 0
         if staff_count == 0:
-            session.add_all([staff_to_model(item) for item in seed_staff_users()])
+            session.add_all([staff_to_model(_without_id(item)) for item in seed_staff_users()])
 
-        existing_setting_ids = set(session.scalars(select(SettingModel.id)).all())
+        existing_setting_keys = set(session.scalars(select(SettingModel.key)).all())
         for item in seed_settings():
-            if item.id not in existing_setting_ids:
-                session.add(setting_to_model(item))
+            if item.key not in existing_setting_keys:
+                session.add(setting_to_model(_without_id(item)))
+                existing_setting_keys.add(item.key)
 
         slide_count = session.scalar(select(func.count()).select_from(SlideModel)) or 0
         if slide_count == 0:
-            session.add_all([slide_to_model(item) for item in seed_slides()])
+            session.add_all([slide_to_model(_without_id(item)) for item in seed_slides()])
 
         category_count = session.scalar(select(func.count()).select_from(CategoryModel)) or 0
         if category_count == 0:
-            session.add_all([category_to_model(item) for item in seed_categories()])
+            session.add_all([category_to_model(_without_id(item)) for item in seed_categories()])
+        else:
+            existing_category_slugs = set(session.scalars(select(CategoryModel.slug)).all())
+            for item in seed_categories():
+                if item.slug not in existing_category_slugs:
+                    session.add(category_to_model(_without_id(item)))
+                    existing_category_slugs.add(item.slug)
 
         role_count = session.scalar(select(func.count()).select_from(RoleModel)) or 0
         if role_count == 0:
-            session.add_all([role_to_model(item) for item in seed_roles()])
+            session.add_all([role_to_model(_without_id(item)) for item in seed_roles()])
 
-        existing_page_ids = set(session.scalars(select(ContentPageModel.id)).all())
+        existing_page_slugs = set(session.scalars(select(ContentPageModel.slug)).all())
         for item in seed_content_pages():
-            if item.id not in existing_page_ids:
-                session.add(content_page_to_model(item))
+            if item.slug not in existing_page_slugs:
+                session.add(content_page_to_model(_without_id(item)))
+                existing_page_slugs.add(item.slug)
 
-        existing_group_ids = set(session.scalars(select(ProductGroupModel.id)).all())
+        existing_group_slugs = set(session.scalars(select(ProductGroupModel.slug)).all())
         for item in seed_product_groups():
-            if item.id not in existing_group_ids:
-                session.add(product_group_to_model(item))
+            if item.slug not in existing_group_slugs:
+                session.add(product_group_to_model(_without_id(item)))
+                existing_group_slugs.add(item.slug)
 
-        existing_type_ids = set(session.scalars(select(ProductTypeModel.id)).all())
+        existing_type_slugs = set(session.scalars(select(ProductTypeModel.slug)).all())
         for item in seed_product_types():
-            if item.id not in existing_type_ids:
-                session.add(product_type_to_model(item))
+            if item.slug not in existing_type_slugs:
+                session.add(product_type_to_model(_without_id(item)))
+                existing_type_slugs.add(item.slug)
 
-        existing_line_ids = set(session.scalars(select(ProductLineModel.id)).all())
+        existing_line_slugs = set(session.scalars(select(ProductLineModel.slug)).all())
         for item in seed_product_lines():
-            if item.id not in existing_line_ids:
-                session.add(product_line_to_model(item))
+            if item.slug not in existing_line_slugs:
+                session.add(product_line_to_model(_without_id(item)))
+                existing_line_slugs.add(item.slug)
 
-        existing_faq_ids = set(session.scalars(select(FaqItemModel.id)).all())
-        for item in seed_faqs():
-            if item.id not in existing_faq_ids:
-                session.add(faq_to_model(item))
+        faq_count = session.scalar(select(func.count()).select_from(FaqItemModel)) or 0
+        if faq_count == 0:
+            session.add_all([faq_to_model(_without_id(item)) for item in seed_faqs()])
 
-        existing_review_ids = set(session.scalars(select(ProductReviewModel.id)).all())
-        for item in seed_product_reviews():
-            if item.id not in existing_review_ids:
-                session.add(product_review_to_model(item))
+        review_count = session.scalar(select(func.count()).select_from(ProductReviewModel)) or 0
+        if review_count == 0:
+            session.add_all(
+                [product_review_to_model(_without_id(item)) for item in seed_product_reviews()]
+            )
 
         regions, communes, streets = seed_location_entities()
         region_count = session.scalar(select(func.count()).select_from(RegionModel)) or 0
         if region_count == 0:
-            session.add_all([region_to_model(item) for item in regions])
+            session.add_all([region_to_model(_without_id(item)) for item in regions])
         commune_count = session.scalar(select(func.count()).select_from(CommuneModel)) or 0
         if commune_count == 0:
-            session.add_all([commune_to_model(item) for item in communes])
+            session.add_all([commune_to_model(_without_id(item)) for item in communes])
         street_count = session.scalar(select(func.count()).select_from(StreetSuggestionModel)) or 0
         if street_count == 0:
-            session.add_all([street_suggestion_to_model(item) for item in streets])
+            session.add_all(
+                [street_suggestion_to_model(_without_id(item)) for item in streets]
+            )
 
         session.commit()

@@ -28,7 +28,7 @@ def list_inventory(
 
 @router.get("/{item_id}", response_model=InventoryRead)
 def get_inventory(
-    item_id: str,
+    item_id: int,
     service: InventoryService = Depends(get_inventory_service),
     _: object = Depends(get_current_admin),
 ):
@@ -64,7 +64,7 @@ def create_inventory(
 
 @router.patch("/{item_id}", response_model=InventoryRead)
 def update_inventory(
-    item_id: str,
+    item_id: int,
     payload: InventoryUpdate,
     request: Request,
     service: InventoryService = Depends(get_inventory_service),
@@ -97,7 +97,7 @@ def update_inventory(
 
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_inventory(
-    item_id: str,
+    item_id: int,
     request: Request,
     service: InventoryService = Depends(get_inventory_service),
     admin: AdminUser = Depends(get_current_admin),

@@ -32,4 +32,4 @@ class AuthService:
         @param user: Authenticated AdminUser entity
         @return: Encoded JWT access token
         """
-        return create_access_token(user.id, {"email": user.email, "role": user.role})
+        return create_access_token(str(user.id), {"email": user.email, "role": user.role})

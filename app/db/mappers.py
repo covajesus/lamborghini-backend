@@ -1,8 +1,12 @@
+from typing import Any
+
 from app.db.models import (
     AdminUserModel,
     AuditLogModel,
     CategoryModel,
+    CheckoutSessionModel,
     OrderModel,
+    OrderStatusModel,
     CommuneModel,
     ContentPageModel,
     CustomerAddressModel,
@@ -26,7 +30,9 @@ from app.domain.entities import (
     Audience,
     AuditLog,
     Category,
+    CheckoutSession,
     Order,
+    OrderStatus,
     Commune,
     ContentPage,
     CustomerAddress,
@@ -46,6 +52,13 @@ from app.domain.entities import (
     StaffUser,
 )
 from app.services.product_variants import as_image_list, ensure_variant_structure
+
+
+def _with_id(kwargs: dict[str, Any], entity_id: int | None) -> dict[str, Any]:
+    """Include id only when already assigned (non-null, non-zero)."""
+    if entity_id is not None and int(entity_id) != 0:
+        kwargs["id"] = int(entity_id)
+    return kwargs
 
 
 def product_to_entity(row: ProductModel) -> Product:
@@ -87,27 +100,33 @@ def product_to_model(entity: Product) -> ProductModel:
     """
     normalized = ensure_variant_structure(entity)
     return ProductModel(
-        id=normalized.id,
-        slug=normalized.slug,
-        name=normalized.name,
-        audience=normalized.audience.value if isinstance(normalized.audience, Audience) else str(normalized.audience),
-        group_name=normalized.group,
-        type=normalized.type,
-        line=normalized.line,
-        price=normalized.price,
-        description=normalized.description,
-        composition=normalized.composition,
-        care=normalized.care,
-        image=normalized.image,
-        images=list(normalized.images),
-        colors=list(normalized.colors),
-        sizes=list(normalized.sizes),
-        options=list(normalized.options),
-        color_images=dict(normalized.color_images),
-        variants=list(normalized.variants),
-        featured=normalized.featured,
-        compare_at=normalized.compare_at,
-        active=normalized.active,
+        **_with_id(
+            {
+                "slug": normalized.slug,
+                "name": normalized.name,
+                "audience": normalized.audience.value
+                if isinstance(normalized.audience, Audience)
+                else str(normalized.audience),
+                "group_name": normalized.group,
+                "type": normalized.type,
+                "line": normalized.line,
+                "price": normalized.price,
+                "description": normalized.description,
+                "composition": normalized.composition,
+                "care": normalized.care,
+                "image": normalized.image,
+                "images": list(normalized.images),
+                "colors": list(normalized.colors),
+                "sizes": list(normalized.sizes),
+                "options": list(normalized.options),
+                "color_images": dict(normalized.color_images),
+                "variants": list(normalized.variants),
+                "featured": normalized.featured,
+                "compare_at": normalized.compare_at,
+                "active": normalized.active,
+            },
+            normalized.id,
+        )
     )
 
 
@@ -131,11 +150,15 @@ def admin_to_model(entity: AdminUser) -> AdminUserModel:
     @return: ORM admin user row
     """
     return AdminUserModel(
-        id=entity.id,
-        email=entity.email,
-        full_name=entity.full_name,
-        hashed_password=entity.hashed_password,
-        role=entity.role,
+        **_with_id(
+            {
+                "email": entity.email,
+                "full_name": entity.full_name,
+                "hashed_password": entity.hashed_password,
+                "role": entity.role,
+            },
+            entity.id,
+        )
     )
 
 
@@ -162,14 +185,18 @@ def inventory_to_model(entity: InventoryItem) -> InventoryItemModel:
     @return: ORM inventory row
     """
     return InventoryItemModel(
-        id=entity.id,
-        product_id=entity.product_id,
-        sku=entity.sku,
-        warehouse=entity.warehouse,
-        quantity=entity.quantity,
-        reserved=entity.reserved,
-        average_cost=float(entity.average_cost or 0),
-        active=entity.active,
+        **_with_id(
+            {
+                "product_id": int(entity.product_id),
+                "sku": entity.sku,
+                "warehouse": entity.warehouse,
+                "quantity": entity.quantity,
+                "reserved": entity.reserved,
+                "average_cost": float(entity.average_cost or 0),
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -202,20 +229,24 @@ def payment_to_model(entity: Payment) -> PaymentModel:
     @return: ORM payment row
     """
     return PaymentModel(
-        id=entity.id,
-        reference=entity.reference,
-        customer_name=entity.customer_name,
-        amount=entity.amount,
-        method=entity.method,
-        status=entity.status,
-        paid_at=entity.paid_at,
-        active=entity.active,
-        provider=entity.provider or "",
-        external_id=entity.external_id or "",
-        customer_email=entity.customer_email or "",
-        customer_phone=entity.customer_phone or "",
-        redirect_url=entity.redirect_url or "",
-        provider_payload=dict(entity.provider_payload or {}),
+        **_with_id(
+            {
+                "reference": entity.reference,
+                "customer_name": entity.customer_name,
+                "amount": entity.amount,
+                "method": entity.method,
+                "status": entity.status,
+                "paid_at": entity.paid_at,
+                "active": entity.active,
+                "provider": entity.provider or "",
+                "external_id": entity.external_id or "",
+                "customer_email": entity.customer_email or "",
+                "customer_phone": entity.customer_phone or "",
+                "redirect_url": entity.redirect_url or "",
+                "provider_payload": dict(entity.provider_payload or {}),
+            },
+            entity.id,
+        )
     )
 
 
@@ -240,12 +271,16 @@ def staff_to_model(entity: StaffUser) -> StaffUserModel:
     @return: ORM staff user row
     """
     return StaffUserModel(
-        id=entity.id,
-        full_name=entity.full_name,
-        email=entity.email,
-        role=entity.role,
-        phone=entity.phone,
-        active=entity.active,
+        **_with_id(
+            {
+                "full_name": entity.full_name,
+                "email": entity.email,
+                "role": entity.role,
+                "phone": entity.phone,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -272,14 +307,18 @@ def role_to_model(entity: Role) -> RoleModel:
     @return: ORM role row
     """
     return RoleModel(
-        id=entity.id,
-        key=entity.key,
-        name=entity.name,
-        description=entity.description,
-        color=entity.color,
-        permissions=list(entity.permissions or []),
-        is_system=entity.is_system,
-        active=entity.active,
+        **_with_id(
+            {
+                "key": entity.key,
+                "name": entity.name,
+                "description": entity.description,
+                "color": entity.color,
+                "permissions": list(entity.permissions or []),
+                "is_system": entity.is_system,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -304,12 +343,16 @@ def setting_to_model(entity: Setting) -> SettingModel:
     @return: ORM setting row
     """
     return SettingModel(
-        id=entity.id,
-        key=entity.key,
-        label=entity.label,
-        value=entity.value,
-        group_name=entity.group,
-        active=entity.active,
+        **_with_id(
+            {
+                "key": entity.key,
+                "label": entity.label,
+                "value": entity.value,
+                "group_name": entity.group,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -338,16 +381,20 @@ def slide_to_model(entity: Slide) -> SlideModel:
     @return: ORM slide row
     """
     return SlideModel(
-        id=entity.id,
-        sort_order=entity.sort_order,
-        kicker=entity.kicker,
-        title=entity.title,
-        text=entity.text,
-        cta_label=entity.cta_label,
-        cta_to=entity.cta_to,
-        image=entity.image,
-        image_position=entity.image_position,
-        active=entity.active,
+        **_with_id(
+            {
+                "sort_order": entity.sort_order,
+                "kicker": entity.kicker,
+                "title": entity.title,
+                "text": entity.text,
+                "cta_label": entity.cta_label,
+                "cta_to": entity.cta_to,
+                "image": entity.image,
+                "image_position": entity.image_position,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -373,13 +420,17 @@ def category_to_model(entity: Category) -> CategoryModel:
     @return: ORM category row
     """
     return CategoryModel(
-        id=entity.id,
-        slug=entity.slug,
-        name=entity.name,
-        line=entity.line,
-        image=entity.image,
-        sort_order=entity.sort_order,
-        active=entity.active,
+        **_with_id(
+            {
+                "slug": entity.slug,
+                "name": entity.name,
+                "line": entity.line,
+                "image": entity.image,
+                "sort_order": entity.sort_order,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -408,16 +459,20 @@ def content_page_to_model(entity: ContentPage) -> ContentPageModel:
     @return: ORM content page row
     """
     return ContentPageModel(
-        id=entity.id,
-        slug=entity.slug,
-        name=entity.name,
-        kicker=entity.kicker,
-        title=entity.title,
-        paragraphs=list(entity.paragraphs or []),
-        boutiques=list(entity.boutiques or []),
-        faqs=list(entity.faqs or []),
-        sort_order=entity.sort_order,
-        active=entity.active,
+        **_with_id(
+            {
+                "slug": entity.slug,
+                "name": entity.name,
+                "kicker": entity.kicker,
+                "title": entity.title,
+                "paragraphs": list(entity.paragraphs or []),
+                "boutiques": list(entity.boutiques or []),
+                "faqs": list(entity.faqs or []),
+                "sort_order": entity.sort_order,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -434,12 +489,16 @@ def faq_to_entity(row: FaqItemModel) -> FaqItem:
 
 def faq_to_model(entity: FaqItem) -> FaqItemModel:
     return FaqItemModel(
-        id=entity.id,
-        topic=entity.topic,
-        question=entity.question,
-        answer=entity.answer,
-        sort_order=entity.sort_order,
-        active=entity.active,
+        **_with_id(
+            {
+                "topic": entity.topic,
+                "question": entity.question,
+                "answer": entity.answer,
+                "sort_order": entity.sort_order,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -458,14 +517,18 @@ def product_review_to_entity(row: ProductReviewModel) -> ProductReview:
 
 def product_review_to_model(entity: ProductReview) -> ProductReviewModel:
     return ProductReviewModel(
-        id=entity.id,
-        product_slug=entity.product_slug,
-        author=entity.author,
-        rating=entity.rating,
-        title=entity.title,
-        body=entity.body,
-        reviewed_at=entity.reviewed_at,
-        active=entity.active,
+        **_with_id(
+            {
+                "product_slug": entity.product_slug,
+                "author": entity.author,
+                "rating": entity.rating,
+                "title": entity.title,
+                "body": entity.body,
+                "reviewed_at": entity.reviewed_at,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -481,11 +544,15 @@ def product_group_to_entity(row: ProductGroupModel) -> ProductGroup:
 
 def product_group_to_model(entity: ProductGroup) -> ProductGroupModel:
     return ProductGroupModel(
-        id=entity.id,
-        slug=entity.slug,
-        name=entity.name,
-        sort_order=entity.sort_order,
-        active=entity.active,
+        **_with_id(
+            {
+                "slug": entity.slug,
+                "name": entity.name,
+                "sort_order": entity.sort_order,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -501,11 +568,15 @@ def product_type_to_entity(row: ProductTypeModel) -> ProductType:
 
 def product_type_to_model(entity: ProductType) -> ProductTypeModel:
     return ProductTypeModel(
-        id=entity.id,
-        slug=entity.slug,
-        name=entity.name,
-        sort_order=entity.sort_order,
-        active=entity.active,
+        **_with_id(
+            {
+                "slug": entity.slug,
+                "name": entity.name,
+                "sort_order": entity.sort_order,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -521,11 +592,15 @@ def product_line_to_entity(row: ProductLineModel) -> ProductLine:
 
 def product_line_to_model(entity: ProductLine) -> ProductLineModel:
     return ProductLineModel(
-        id=entity.id,
-        slug=entity.slug,
-        name=entity.name,
-        sort_order=entity.sort_order,
-        active=entity.active,
+        **_with_id(
+            {
+                "slug": entity.slug,
+                "name": entity.name,
+                "sort_order": entity.sort_order,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -541,11 +616,15 @@ def region_to_entity(row: RegionModel) -> Region:
 
 def region_to_model(entity: Region) -> RegionModel:
     return RegionModel(
-        id=entity.id,
-        slug=entity.slug,
-        name=entity.name,
-        sort_order=entity.sort_order,
-        active=entity.active,
+        **_with_id(
+            {
+                "slug": entity.slug,
+                "name": entity.name,
+                "sort_order": entity.sort_order,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -562,12 +641,16 @@ def commune_to_entity(row: CommuneModel) -> Commune:
 
 def commune_to_model(entity: Commune) -> CommuneModel:
     return CommuneModel(
-        id=entity.id,
-        region_id=entity.region_id,
-        slug=entity.slug,
-        name=entity.name,
-        sort_order=entity.sort_order,
-        active=entity.active,
+        **_with_id(
+            {
+                "region_id": int(entity.region_id),
+                "slug": entity.slug,
+                "name": entity.name,
+                "sort_order": entity.sort_order,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -582,10 +665,14 @@ def street_suggestion_to_entity(row: StreetSuggestionModel) -> StreetSuggestion:
 
 def street_suggestion_to_model(entity: StreetSuggestion) -> StreetSuggestionModel:
     return StreetSuggestionModel(
-        id=entity.id,
-        commune_id=entity.commune_id,
-        street=entity.street,
-        active=entity.active,
+        **_with_id(
+            {
+                "commune_id": int(entity.commune_id),
+                "street": entity.street,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -607,17 +694,21 @@ def customer_address_to_entity(row: CustomerAddressModel) -> CustomerAddress:
 
 def customer_address_to_model(entity: CustomerAddress) -> CustomerAddressModel:
     return CustomerAddressModel(
-        id=entity.id,
-        email=entity.email,
-        recipient_name=entity.recipient_name,
-        street=entity.street,
-        region_id=entity.region_id,
-        commune_id=entity.commune_id,
-        phone=entity.phone,
-        label=entity.label,
-        is_default=entity.is_default,
-        created_at=entity.created_at,
-        active=entity.active,
+        **_with_id(
+            {
+                "email": entity.email,
+                "recipient_name": entity.recipient_name,
+                "street": entity.street,
+                "region_id": int(entity.region_id),
+                "commune_id": int(entity.commune_id),
+                "phone": entity.phone,
+                "label": entity.label,
+                "is_default": entity.is_default,
+                "created_at": entity.created_at,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
@@ -628,9 +719,9 @@ def audit_log_to_entity(row: AuditLogModel) -> AuditLog:
         action=row.action,
         resource_type=row.resource_type,
         summary=row.summary,
-        actor_id=row.actor_id,
+        actor_id=int(row.actor_id or 0),
         actor_email=row.actor_email,
-        resource_id=row.resource_id,
+        resource_id=int(row.resource_id or 0),
         metadata=dict(row.metadata_json or {}),
         ip_address=row.ip_address,
     )
@@ -638,20 +729,51 @@ def audit_log_to_entity(row: AuditLogModel) -> AuditLog:
 
 def audit_log_to_model(entity: AuditLog) -> AuditLogModel:
     return AuditLogModel(
-        id=entity.id,
-        created_at=entity.created_at,
-        action=entity.action,
-        resource_type=entity.resource_type,
-        resource_id=entity.resource_id,
-        actor_id=entity.actor_id,
-        actor_email=entity.actor_email,
-        summary=entity.summary,
-        metadata_json=dict(entity.metadata or {}),
-        ip_address=entity.ip_address,
+        **_with_id(
+            {
+                "created_at": entity.created_at,
+                "action": entity.action,
+                "resource_type": entity.resource_type,
+                "resource_id": int(entity.resource_id or 0),
+                "actor_id": int(entity.actor_id or 0),
+                "actor_email": entity.actor_email,
+                "summary": entity.summary,
+                "metadata_json": dict(entity.metadata or {}),
+                "ip_address": entity.ip_address,
+            },
+            entity.id,
+        )
+    )
+
+
+def order_status_to_entity(row: OrderStatusModel) -> OrderStatus:
+    return OrderStatus(
+        id=row.id,
+        code=row.code,
+        name=row.name,
+        sort_order=row.sort_order,
+        is_terminal=bool(row.is_terminal),
+        active=bool(row.active),
+    )
+
+
+def order_status_to_model(entity: OrderStatus) -> OrderStatusModel:
+    return OrderStatusModel(
+        **_with_id(
+            {
+                "code": entity.code,
+                "name": entity.name,
+                "sort_order": entity.sort_order,
+                "is_terminal": entity.is_terminal,
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )
 
 
 def order_to_entity(row: OrderModel) -> Order:
+    status_code = row.status or ""
     return Order(
         id=row.id,
         reference=row.reference,
@@ -659,14 +781,17 @@ def order_to_entity(row: OrderModel) -> Order:
         customer_name=row.customer_name,
         customer_email=row.customer_email,
         total=row.total,
-        status=row.status,
+        status=status_code,
         lines=list(row.lines or []),
         customer_phone=row.customer_phone,
-        address_id=row.address_id,
+        address_id=int(row.address_id or 0),
         address_snapshot=dict(row.address_snapshot or {}),
         subtotal=row.subtotal,
         shipping=row.shipping,
         tax=row.tax,
+        status_id=row.status_id,
+        status_code=status_code,
+        status_name="",
         payment_method=row.payment_method,
         payment_provider=row.payment_provider,
         external_order_id=row.external_order_id,
@@ -678,24 +803,85 @@ def order_to_entity(row: OrderModel) -> Order:
 
 def order_to_model(entity: Order) -> OrderModel:
     return OrderModel(
-        id=entity.id,
-        reference=entity.reference,
-        created_at=entity.created_at,
-        customer_name=entity.customer_name,
-        customer_email=entity.customer_email,
-        customer_phone=entity.customer_phone,
-        address_id=entity.address_id,
-        address_snapshot=dict(entity.address_snapshot or {}),
-        lines=list(entity.lines or []),
-        subtotal=entity.subtotal,
-        shipping=entity.shipping,
-        tax=entity.tax,
-        total=entity.total,
-        status=entity.status,
-        payment_method=entity.payment_method,
-        payment_provider=entity.payment_provider,
-        external_order_id=entity.external_order_id,
-        redirect_url=entity.redirect_url,
-        provider_payload=dict(entity.provider_payload or {}),
-        active=entity.active,
+        **_with_id(
+            {
+                "reference": entity.reference,
+                "created_at": entity.created_at,
+                "customer_name": entity.customer_name,
+                "customer_email": entity.customer_email,
+                "customer_phone": entity.customer_phone,
+                "address_id": int(entity.address_id or 0),
+                "address_snapshot": dict(entity.address_snapshot or {}),
+                "lines": list(entity.lines or []),
+                "subtotal": entity.subtotal,
+                "shipping": entity.shipping,
+                "tax": entity.tax,
+                "total": entity.total,
+                "status": entity.status_code or entity.status,
+                "status_id": entity.status_id,
+                "payment_method": entity.payment_method,
+                "payment_provider": entity.payment_provider,
+                "external_order_id": entity.external_order_id,
+                "redirect_url": entity.redirect_url,
+                "provider_payload": dict(entity.provider_payload or {}),
+                "active": entity.active,
+            },
+            entity.id,
+        )
+    )
+
+
+def checkout_session_to_entity(row: CheckoutSessionModel) -> CheckoutSession:
+    return CheckoutSession(
+        id=row.id,
+        reference=row.reference,
+        created_at=row.created_at,
+        customer_name=row.customer_name,
+        customer_email=row.customer_email,
+        total=row.total,
+        status=row.status,
+        customer_phone=row.customer_phone,
+        address_id=int(row.address_id or 0),
+        address_snapshot=dict(row.address_snapshot or {}),
+        lines=list(row.lines or []),
+        subtotal=row.subtotal,
+        shipping=row.shipping,
+        tax=row.tax,
+        payment_provider=row.payment_provider,
+        external_order_id=row.external_order_id,
+        redirect_url=row.redirect_url,
+        provider_payload=dict(row.provider_payload or {}),
+        reservations=list(row.reservations or []),
+        order_id=int(row.order_id or 0),
+        active=row.active,
+    )
+
+
+def checkout_session_to_model(entity: CheckoutSession) -> CheckoutSessionModel:
+    return CheckoutSessionModel(
+        **_with_id(
+            {
+                "reference": entity.reference,
+                "created_at": entity.created_at,
+                "customer_name": entity.customer_name,
+                "customer_email": entity.customer_email,
+                "customer_phone": entity.customer_phone,
+                "address_id": int(entity.address_id or 0),
+                "address_snapshot": dict(entity.address_snapshot or {}),
+                "lines": list(entity.lines or []),
+                "subtotal": entity.subtotal,
+                "shipping": entity.shipping,
+                "tax": entity.tax,
+                "total": entity.total,
+                "status": entity.status,
+                "payment_provider": entity.payment_provider,
+                "external_order_id": entity.external_order_id,
+                "redirect_url": entity.redirect_url,
+                "provider_payload": dict(entity.provider_payload or {}),
+                "reservations": list(entity.reservations or []),
+                "order_id": int(entity.order_id or 0),
+                "active": entity.active,
+            },
+            entity.id,
+        )
     )

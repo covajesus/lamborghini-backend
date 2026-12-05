@@ -2,7 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProductReviewCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     product_slug: str = Field(min_length=1, max_length=160)
     author: str = Field(min_length=1, max_length=120)
     rating: int = Field(ge=1, le=5)
@@ -24,4 +24,4 @@ class ProductReviewUpdate(BaseModel):
 
 class ProductReviewRead(ProductReviewCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int

@@ -67,7 +67,7 @@ class ProductBase(BaseModel):
 
 
 class ProductCreate(ProductBase):
-    id: str | None = None
+    id: int | None = None
 
 
 class ProductUpdate(BaseModel):
@@ -111,4 +111,4 @@ class ProductUpdate(BaseModel):
 class ProductRead(ProductBase):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: int

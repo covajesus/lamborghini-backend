@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 @dataclass(slots=True)
 class RegionSeed:
-    id: str
+    id: int
     slug: str
     name: str
     sort_order: int
@@ -16,8 +16,8 @@ class RegionSeed:
 
 @dataclass(slots=True)
 class CommuneSeed:
-    id: str
-    region_id: str
+    id: int
+    region_id: int
     slug: str
     name: str
     sort_order: int
@@ -26,8 +26,8 @@ class CommuneSeed:
 
 @dataclass(slots=True)
 class StreetSeed:
-    id: str
-    commune_id: str
+    id: int
+    commune_id: int
     street: str
     active: bool = True
 
@@ -301,10 +301,10 @@ def seed_regions() -> list[RegionSeed]:
     @return: Chile region seed rows
     """
     rows: list[RegionSeed] = []
-    for index, (region_id, name, _) in enumerate(_REGION_COMMUNES, start=1):
+    for index, (_legacy_id, name, _) in enumerate(_REGION_COMMUNES, start=1):
         rows.append(
             RegionSeed(
-                id=region_id,
+                id=index,
                 slug=_slug(name),
                 name=name,
                 sort_order=index,
@@ -318,13 +318,15 @@ def seed_communes() -> list[CommuneSeed]:
     @return: Chile commune seed rows
     """
     rows: list[CommuneSeed] = []
-    for region_id, _, communes in _REGION_COMMUNES:
+    commune_id = 0
+    for region_index, (_legacy_id, _, communes) in enumerate(_REGION_COMMUNES, start=1):
         for index, name in enumerate(communes, start=1):
+            commune_id += 1
             slug = _slug(name)
             rows.append(
                 CommuneSeed(
-                    id=f"com-{slug}",
-                    region_id=region_id,
+                    id=commune_id,
+                    region_id=region_index,
                     slug=slug,
                     name=name,
                     sort_order=index,
@@ -337,14 +339,19 @@ def seed_street_suggestions() -> list[StreetSeed]:
     """
     @return: Street autocomplete seed rows for major communes
     """
+    communes_by_slug = {item.slug: item for item in seed_communes()}
     rows: list[StreetSeed] = []
+    street_id = 0
     for commune_slug, streets in _STREETS_BY_COMMUNE_SLUG.items():
-        commune_id = f"com-{commune_slug}"
-        for index, street in enumerate(streets, start=1):
+        commune = communes_by_slug.get(commune_slug)
+        if not commune:
+            continue
+        for street in streets:
+            street_id += 1
             rows.append(
                 StreetSeed(
-                    id=f"st-{commune_slug}-{index:02d}",
-                    commune_id=commune_id,
+                    id=street_id,
+                    commune_id=commune.id,
                     street=street,
                 )
             )

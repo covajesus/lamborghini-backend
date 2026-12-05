@@ -1,6 +1,4 @@
 from typing import Any
-from uuid import uuid4
-
 from app.domain.entities import Audience, Product
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.services.product_variants import ensure_variant_structure, normalize_product_payload
@@ -38,7 +36,7 @@ class ProductService:
         """
         return self._repository.list(audience=audience, active_only=not include_inactive)
 
-    def get_product(self, product_id: str) -> Product:
+    def get_product(self, product_id: int) -> Product:
         """
         Get one product by id (includes inactive for admin edit).
 
@@ -79,7 +77,7 @@ class ProductService:
             images=payload.images,
         )
         product = Product(
-            id=payload.id or str(uuid4()),
+            id=payload.id or None,
             slug=payload.slug,
             name=payload.name,
             audience=payload.audience,
@@ -97,7 +95,7 @@ class ProductService:
         )
         return self._repository.create(ensure_variant_structure(product))
 
-    def update_product(self, product_id: str, payload: ProductUpdate) -> Product:
+    def update_product(self, product_id: int, payload: ProductUpdate) -> Product:
         """
         Apply a partial update to an existing product.
 
@@ -121,7 +119,7 @@ class ProductService:
             changes.update(normalized)
         return self._repository.update(product_id, **changes)
 
-    def delete_product(self, product_id: str) -> None:
+    def delete_product(self, product_id: int) -> None:
         """
         Soft-delete a product and cascade to linked inventory rows and reviews.
         Categories are never modified.
@@ -134,7 +132,7 @@ class ProductService:
         self._soft_delete_inventory(product.id)
         self._soft_delete_reviews(product.slug)
 
-    def _soft_delete_inventory(self, product_id: str) -> None:
+    def _soft_delete_inventory(self, product_id: int) -> None:
         if self._inventory_repo is None:
             return
         for item in self._inventory_repo.list():

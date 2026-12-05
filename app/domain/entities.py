@@ -16,7 +16,6 @@ class Product:
     Prices are stored as integer CLP without decimals.
     """
 
-    id: str
     slug: str
     name: str
     audience: Audience
@@ -28,6 +27,7 @@ class Product:
     composition: str
     care: str
     image: str
+    id: int | None = None
     images: list[str] = field(default_factory=list)
     colors: list[str] = field(default_factory=list)
     sizes: list[str] = field(default_factory=list)
@@ -43,10 +43,10 @@ class Product:
 class AdminUser:
     """Back-office user authenticated through JWT-protected routes."""
 
-    id: str
     email: str
     full_name: str
     hashed_password: str
+    id: int | None = None
     role: str = "admin"
 
 
@@ -54,11 +54,11 @@ class AdminUser:
 class InventoryItem:
     """Stock row linked to a catalog product."""
 
-    id: str
-    product_id: str
+    product_id: int
     sku: str
     warehouse: str
     quantity: int
+    id: int | None = None
     reserved: int = 0
     average_cost: float = 0.0
     active: bool = True
@@ -68,13 +68,13 @@ class InventoryItem:
 class Payment:
     """Payment / order settlement record."""
 
-    id: str
     reference: str
     customer_name: str
     amount: int
     method: str
     status: str
     paid_at: str
+    id: int | None = None
     active: bool = True
     provider: str = ""
     external_id: str = ""
@@ -88,10 +88,10 @@ class Payment:
 class StaffUser:
     """Operative user managed from the admin Users module."""
 
-    id: str
     full_name: str
     email: str
     role: str
+    id: int | None = None
     phone: str = ""
     active: bool = True
 
@@ -100,12 +100,12 @@ class StaffUser:
 class Role:
     """Admin role with dynamic permissions and a unique badge color."""
 
-    id: str
     key: str
     name: str
     description: str
     color: str
     permissions: list[str]
+    id: int | None = None
     is_system: bool = False
     active: bool = True
 
@@ -114,10 +114,10 @@ class Role:
 class Setting:
     """Key/value configuration entry for the storefront/admin."""
 
-    id: str
     key: str
     label: str
     value: str
+    id: int | None = None
     group: str = "general"
     active: bool = True
 
@@ -126,7 +126,6 @@ class Setting:
 class Slide:
     """Home hero carousel slide managed from the admin."""
 
-    id: str
     sort_order: int
     kicker: str
     title: str
@@ -134,6 +133,7 @@ class Slide:
     cta_label: str
     cta_to: str
     image: str
+    id: int | None = None
     image_position: str = "center center"
     active: bool = True
 
@@ -142,11 +142,11 @@ class Slide:
 class Category:
     """Shop category shown on the storefront and used by products."""
 
-    id: str
     slug: str
     name: str
     line: str
     image: str
+    id: int | None = None
     sort_order: int = 0
     active: bool = True
 
@@ -155,11 +155,11 @@ class Category:
 class ContentPage:
     """Editable storefront information page (footer / help content)."""
 
-    id: str
     slug: str
     name: str
     kicker: str
     title: str
+    id: int | None = None
     paragraphs: list[str] = field(default_factory=list)
     boutiques: list[dict] = field(default_factory=list)
     faqs: list[dict] = field(default_factory=list)
@@ -171,10 +171,10 @@ class ContentPage:
 class FaqItem:
     """Single FAQ question/answer shown on the storefront help page."""
 
-    id: str
     topic: str
     question: str
     answer: str
+    id: int | None = None
     sort_order: int = 0
     active: bool = True
 
@@ -183,13 +183,13 @@ class FaqItem:
 class ProductReview:
     """Storefront product rating and comment."""
 
-    id: str
     product_slug: str
     author: str
     rating: int
     title: str
     body: str
     reviewed_at: str
+    id: int | None = None
     active: bool = True
 
 
@@ -197,9 +197,9 @@ class ProductReview:
 class ProductGroup:
     """Product group taxonomy (e.g. Cabeza, Calzado)."""
 
-    id: str
     slug: str
     name: str
+    id: int | None = None
     sort_order: int = 0
     active: bool = True
 
@@ -208,9 +208,9 @@ class ProductGroup:
 class ProductType:
     """Product type taxonomy (e.g. Gorra, Zapatillas)."""
 
-    id: str
     slug: str
     name: str
+    id: int | None = None
     sort_order: int = 0
     active: bool = True
 
@@ -219,9 +219,9 @@ class ProductType:
 class ProductLine:
     """Product line taxonomy (e.g. caps, footwear)."""
 
-    id: str
     slug: str
     name: str
+    id: int | None = None
     sort_order: int = 0
     active: bool = True
 
@@ -230,9 +230,9 @@ class ProductLine:
 class Region:
     """Chile administrative region."""
 
-    id: str
     slug: str
     name: str
+    id: int | None = None
     sort_order: int = 0
     active: bool = True
 
@@ -241,10 +241,10 @@ class Region:
 class Commune:
     """Chile commune belonging to a region."""
 
-    id: str
-    region_id: str
+    region_id: int
     slug: str
     name: str
+    id: int | None = None
     sort_order: int = 0
     active: bool = True
 
@@ -253,9 +253,9 @@ class Commune:
 class StreetSuggestion:
     """Street autocomplete suggestion for a commune."""
 
-    id: str
-    commune_id: str
+    commune_id: int
     street: str
+    id: int | None = None
     active: bool = True
 
 
@@ -263,12 +263,12 @@ class StreetSuggestion:
 class CustomerAddress:
     """Saved storefront shipping address keyed by customer email."""
 
-    id: str
     email: str
     recipient_name: str
     street: str
-    region_id: str
-    commune_id: str
+    region_id: int
+    commune_id: int
+    id: int | None = None
     phone: str = ""
     label: str = ""
     is_default: bool = False
@@ -280,39 +280,81 @@ class CustomerAddress:
 class AuditLog:
     """Append-only admin/store activity record for audit trails."""
 
-    id: str
     created_at: str
     action: str
     resource_type: str
     summary: str
-    actor_id: str = ""
+    id: int | None = None
+    actor_id: int = 0
     actor_email: str = ""
-    resource_id: str = ""
+    resource_id: int = 0
     metadata: dict = field(default_factory=dict)
     ip_address: str = ""
+
+
+@dataclass(slots=True)
+class OrderStatus:
+    """Catalog row for order lifecycle status."""
+
+    code: str
+    name: str
+    id: int | None = None
+    sort_order: int = 0
+    is_terminal: bool = False
+    active: bool = True
 
 
 @dataclass(slots=True)
 class Order:
     """Persisted storefront purchase (payment may be simulated or via gateway)."""
 
-    id: str
     reference: str
     created_at: str
     customer_name: str
     customer_email: str
     total: int
     status: str
+    id: int | None = None
     lines: list[dict] = field(default_factory=list)
     customer_phone: str = ""
-    address_id: str = ""
+    address_id: int = 0
     address_snapshot: dict = field(default_factory=dict)
     subtotal: int = 0
     shipping: int = 0
     tax: int = 0
+    status_id: int | None = None
+    status_code: str = ""
+    status_name: str = ""
     payment_method: str = "simulated"
     payment_provider: str = ""
     external_order_id: str = ""
     redirect_url: str = ""
     provider_payload: dict = field(default_factory=dict)
+    active: bool = True
+
+
+@dataclass(slots=True)
+class CheckoutSession:
+    """Pending checkout before payment confirmation creates an Order."""
+
+    reference: str
+    created_at: str
+    customer_name: str
+    customer_email: str
+    total: int
+    status: str = "pending"
+    id: int | None = None
+    customer_phone: str = ""
+    address_id: int = 0
+    address_snapshot: dict = field(default_factory=dict)
+    lines: list[dict] = field(default_factory=list)
+    subtotal: int = 0
+    shipping: int = 0
+    tax: int = 0
+    payment_provider: str = ""
+    external_order_id: str = ""
+    redirect_url: str = ""
+    provider_payload: dict = field(default_factory=dict)
+    reservations: list[dict] = field(default_factory=list)
+    order_id: int = 0
     active: bool = True

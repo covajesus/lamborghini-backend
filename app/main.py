@@ -69,7 +69,15 @@ from app.db.models import (
     StaffUserModel,
 )
 from app.repositories.audit_log_repository import InMemoryAuditLogRepository, SqlAuditLogRepository
+from app.repositories.checkout_session_repository import (
+    InMemoryCheckoutSessionRepository,
+    SqlCheckoutSessionRepository,
+)
 from app.repositories.order_repository import InMemoryOrderRepository, SqlOrderRepository
+from app.repositories.order_status_repository import (
+    InMemoryOrderStatusRepository,
+    SqlOrderStatusRepository,
+)
 from app.db.session import get_session_factory
 from app.repositories.location_repository import (
     InMemoryLocationRepository,
@@ -111,6 +119,8 @@ def _configure_memory() -> None:
         locations=InMemoryLocationRepository(*seed_location_entities()),
         audit_logs=InMemoryAuditLogRepository(),
         orders=InMemoryOrderRepository(),
+        checkout_sessions=InMemoryCheckoutSessionRepository(),
+        order_statuses=InMemoryOrderStatusRepository(),
     )
 
 
@@ -207,7 +217,10 @@ def _configure_sql() -> None:
         locations=SqlLocationRepository(session_factory),
         audit_logs=SqlAuditLogRepository(session_factory),
         orders=SqlOrderRepository(session_factory),
+        checkout_sessions=SqlCheckoutSessionRepository(session_factory),
+        order_statuses=SqlOrderStatusRepository(session_factory),
     )
+    SqlOrderStatusRepository(session_factory).ensure_seeded()
 
 
 @asynccontextmanager

@@ -1,5 +1,3 @@
-from uuid import uuid4
-
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials
 
@@ -41,7 +39,7 @@ def list_reviews(
 
 
 @router.get("/{review_id}", response_model=ProductReviewRead)
-def get_review(review_id: str, repo=Depends(get_reviews_repo)) -> ProductReviewRead:
+def get_review(review_id: int, repo=Depends(get_reviews_repo)) -> ProductReviewRead:
     item = repo.get_by_id(review_id)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
@@ -55,7 +53,9 @@ def create_review(
     repo=Depends(get_reviews_repo),
 ) -> ProductReviewRead:
     data = payload.model_dump()
-    data["id"] = data.get("id") or str(uuid4())
+    raw_id = data.pop("id", None)
+    if raw_id not in (None, 0, "", "0"):
+        data["id"] = int(raw_id)
     try:
         created = repo.create(ProductReview(**data))
     except ValueError as exc:
@@ -65,7 +65,7 @@ def create_review(
 
 @router.patch("/{review_id}", response_model=ProductReviewRead)
 def update_review(
-    review_id: str,
+    review_id: int,
     payload: ProductReviewUpdate,
     _: object = Depends(get_current_admin),
     repo=Depends(get_reviews_repo),
@@ -79,7 +79,7 @@ def update_review(
 
 @router.delete("/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_review(
-    review_id: str,
+    review_id: int,
     _: object = Depends(get_current_admin),
     repo=Depends(get_reviews_repo),
 ) -> None:

@@ -10,7 +10,7 @@ from app.services.product_service import ProductService
 def service() -> ProductService:
     seed = [
         Product(
-            id="p1",
+            id=1,
             slug="cap-black",
             name="Black Cap",
             audience=Audience.ACCESSORIES,

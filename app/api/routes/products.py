@@ -38,7 +38,7 @@ def get_by_slug(slug: str, service: ProductService = Depends(get_product_service
 
 
 @router.get("/{product_id}", response_model=ProductRead)
-def get_product(product_id: str, service: ProductService = Depends(get_product_service)) -> ProductRead:
+def get_product(product_id: int, service: ProductService = Depends(get_product_service)) -> ProductRead:
     try:
         return to_read(service.get_product(product_id))
     except KeyError as exc:
@@ -71,7 +71,7 @@ def create_product(
 
 @router.patch("/{product_id}", response_model=ProductRead)
 def update_product(
-    product_id: str,
+    product_id: int,
     payload: ProductUpdate,
     request: Request,
     admin: AdminUser = Depends(get_current_admin),
@@ -97,7 +97,7 @@ def update_product(
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_product(
-    product_id: str,
+    product_id: int,
     request: Request,
     admin: AdminUser = Depends(get_current_admin),
     service: ProductService = Depends(get_product_service),

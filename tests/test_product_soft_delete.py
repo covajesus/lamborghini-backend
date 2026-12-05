@@ -42,11 +42,11 @@ def _settings_gateway_off():
 def build_client() -> TestClient:
     settings = get_settings()
     products = seed_products()
-    target = next(item for item in products if item.id == "cap-01")
+    target = next(item for item in products if item.id == 1)
     reviews = list(seed_product_reviews())
     reviews.append(
         ProductReview(
-            id="rev-soft-1",
+            id=999,
             product_slug=target.slug,
             author="Tester",
             rating=5,
@@ -62,7 +62,7 @@ def build_client() -> TestClient:
         InMemoryUserRepository(
             [
                 AdminUser(
-                    id="admin-1",
+                    id=1,
                     email=settings.admin_email,
                     full_name="Store Admin",
                     hashed_password=hash_password(settings.admin_password),
@@ -100,7 +100,7 @@ def auth_headers(client: TestClient) -> dict[str, str]:
 def test_delete_product_is_soft_and_cascades() -> None:
     client = build_client()
     headers = auth_headers(client)
-    product = next(item for item in seed_products() if item.id == "cap-01")
+    product = next(item for item in seed_products() if item.id == 1)
 
     before_categories = client.get("/api/v1/categories").json()
     assert len(before_categories) >= 1

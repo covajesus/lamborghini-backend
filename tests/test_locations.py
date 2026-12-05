@@ -71,28 +71,37 @@ def test_list_regions_and_communes_cascade():
 
 def test_street_autocomplete_filters_by_commune_and_query():
     client = _client()
+    regions = client.get("/api/v1/locations/regions").json()
+    rm = next(item for item in regions if "Metropolitana" in item["name"])
+    communes = client.get("/api/v1/locations/communes", params={"region_id": rm["id"]}).json()
+    las_condes = next(item for item in communes if item["name"] == "Las Condes")
     hits = client.get(
         "/api/v1/locations/streets",
-        params={"commune_id": "com-las-condes", "q": "apo"},
+        params={"commune_id": las_condes["id"], "q": "apo"},
     ).json()
     assert hits
     assert all("Apoquindo" in item["street"] or "apo" in item["street"].lower() for item in hits)
     empty = client.get(
         "/api/v1/locations/streets",
-        params={"commune_id": "com-las-condes", "q": "x"},
+        params={"commune_id": las_condes["id"], "q": "x"},
     ).json()
     assert empty == []
 
 
 def test_customer_address_default_on_create_and_switch():
     client = _client()
+    regions = client.get("/api/v1/locations/regions").json()
+    rm = next(item for item in regions if "Metropolitana" in item["name"])
+    communes = client.get("/api/v1/locations/communes", params={"region_id": rm["id"]}).json()
+    las_condes = next(item for item in communes if item["name"] == "Las Condes")
+    vitacura = next(item for item in communes if item["name"] == "Vitacura")
     payload = {
         "email": "cliente@example.com",
         "recipient_name": "Ana Pérez",
         "phone": "+56911111111",
         "street": "Avenida Apoquindo 3000",
-        "region_id": "reg-13",
-        "commune_id": "com-las-condes",
+        "region_id": rm["id"],
+        "commune_id": las_condes["id"],
         "label": "Casa",
         "is_default": True,
     }
@@ -106,7 +115,7 @@ def test_customer_address_default_on_create_and_switch():
         json={
             **payload,
             "street": "Avenida Vitacura 5000",
-            "commune_id": "com-vitacura",
+            "commune_id": vitacura["id"],
             "label": "Oficina",
             "is_default": True,
         },

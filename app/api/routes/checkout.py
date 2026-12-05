@@ -2,13 +2,19 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
 from app.api.deps import (
     get_audit_log_repo,
+    get_checkout_session_repo,
     get_inventory_repo,
     get_order_repo,
+    get_order_status_repo,
     get_setting_repo,
 )
 from app.core.config import get_settings
 from app.domain.payment_gateways import get_payment_gateway
-from app.schemas.checkout import CheckoutCompleteRequest, CheckoutCompleteResponse
+from app.schemas.checkout import (
+    CheckoutCompleteRequest,
+    CheckoutCompleteResponse,
+    CheckoutStatusResponse,
+)
 from app.services.checkout_service import CheckoutService, _setting_truthy
 from app.services.inventory_service import InventoryService
 from app.services.payment_gateway_flex import PaymentGatewayFlexClient
@@ -19,12 +25,16 @@ router = APIRouter(prefix="/checkout", tags=["checkout"])
 def get_checkout_service(
     inventory_repo=Depends(get_inventory_repo),
     order_repo=Depends(get_order_repo),
+    checkout_sessions=Depends(get_checkout_session_repo),
+    order_statuses=Depends(get_order_status_repo),
     settings_repo=Depends(get_setting_repo),
     audit_repo=Depends(get_audit_log_repo),
 ) -> CheckoutService:
     return CheckoutService(
         InventoryService(inventory_repo),
         order_repo,
+        checkout_sessions=checkout_sessions,
+        order_statuses=order_statuses,
         settings_repo=settings_repo,
         audit_repo=audit_repo,
         app_settings=get_settings(),
@@ -37,7 +47,8 @@ def complete_checkout(
     service: CheckoutService = Depends(get_checkout_service),
 ) -> CheckoutCompleteResponse:
     """
-    Create a persisted order, decrement stock, and optionally start Checkout Flex (sandbox/live).
+    Start checkout: creates an Order only when payment is final (simulated or webhook paid).
+    With gateway on, creates a pending checkout_session and returns a payment session.
     """
     try:
         return service.complete(payload)
@@ -45,6 +56,18 @@ def complete_checkout(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.get("/sessions/{reference}", response_model=CheckoutStatusResponse)
+def checkout_session_status(
+    reference: str,
+    service: CheckoutService = Depends(get_checkout_service),
+) -> CheckoutStatusResponse:
+    """Poll checkout/order status by business reference (return URL)."""
+    try:
+        return service.get_status(reference)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 def _flex_client_from_settings(settings_repo) -> PaymentGatewayFlexClient:
@@ -72,6 +95,8 @@ async def webhook_confirm(
         service.mark_paid(reference_id=reference_id, external_order_id=order_id, payload=payload)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return {"status": "ok"}
 
 

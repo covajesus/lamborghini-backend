@@ -12,7 +12,7 @@ class TokenResponse(BaseModel):
 
 
 class AdminProfile(BaseModel):
-    id: str
+    id: int
     email: EmailStr
     full_name: str
     role: str

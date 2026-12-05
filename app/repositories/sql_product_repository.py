@@ -36,13 +36,13 @@ class SqlProductRepository:
             stmt = stmt.order_by(ProductModel.name.asc())
             return [product_to_entity(row) for row in session.scalars(stmt).all()]
 
-    def get_by_id(self, product_id: str) -> Product | None:
+    def get_by_id(self, product_id: int) -> Product | None:
         """
         @param product_id: Product identifier
         @return: Product entity or None
         """
         with self._session_factory() as session:
-            row = session.get(ProductModel, product_id)
+            row = session.get(ProductModel, int(product_id))
             return product_to_entity(row) if row else None
 
     def get_by_slug(self, slug: str) -> Product | None:
@@ -60,22 +60,23 @@ class SqlProductRepository:
         @return: Stored Product entity
         """
         with self._session_factory() as session:
-            if session.get(ProductModel, product.id):
-                raise ValueError(f"Product id already exists: {product.id}")
+            product_id = int(product.id) if product.id not in (None, 0) else 0
+            if product_id and session.get(ProductModel, product_id):
+                raise ValueError(f"Product id already exists: {product_id}")
             row = product_to_model(product)
             session.add(row)
             session.commit()
             session.refresh(row)
             return product_to_entity(row)
 
-    def update(self, product_id: str, **changes) -> Product:
+    def update(self, product_id: int, **changes) -> Product:
         """
         @param product_id: Product identifier
         @param changes: Field names and values to apply
         @return: Updated Product entity
         """
         with self._session_factory() as session:
-            row = session.get(ProductModel, product_id)
+            row = session.get(ProductModel, int(product_id))
             if not row:
                 raise KeyError(product_id)
             field_map = {
@@ -94,11 +95,11 @@ class SqlProductRepository:
             session.refresh(row)
             return product_to_entity(row)
 
-    def delete(self, product_id: str) -> None:
+    def delete(self, product_id: int) -> None:
         """
         Soft-delete a product (active=false). Row is kept for audit/history.
 
         @param product_id: Product identifier
         @return: None
         """
-        self.update(product_id, active=False)
+        self.update(int(product_id), active=False)

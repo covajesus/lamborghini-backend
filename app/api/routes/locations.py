@@ -38,7 +38,7 @@ def list_regions(repo=Depends(get_location_repo)) -> list[RegionRead]:
 
 @router.get("/locations/communes", response_model=list[CommuneRead])
 def list_communes(
-    region_id: str = Query(..., min_length=1),
+    region_id: int = Query(...),
     repo=Depends(get_location_repo),
 ) -> list[CommuneRead]:
     """
@@ -56,7 +56,7 @@ def list_communes(
 @router.get("/locations/streets", response_model=list[StreetSuggestionRead])
 def search_streets(
     q: str = Query("", min_length=0),
-    commune_id: str = Query(..., min_length=1),
+    commune_id: int = Query(...),
     limit: int = Query(10, ge=1, le=20),
     repo=Depends(get_location_repo),
 ) -> list[StreetSuggestionRead]:
@@ -109,7 +109,7 @@ def create_address(payload: CustomerAddressCreate, repo=Depends(get_location_rep
 
     created = repo.create_address(
         CustomerAddress(
-            id="",
+            id=None,
             email=str(payload.email),
             recipient_name=payload.recipient_name.strip(),
             phone=payload.phone.strip(),
@@ -125,7 +125,7 @@ def create_address(payload: CustomerAddressCreate, repo=Depends(get_location_rep
 
 @router.patch("/storefront/addresses/{address_id}/default", response_model=CustomerAddressRead)
 def set_default_address(
-    address_id: str,
+    address_id: int,
     payload: CustomerAddressDefaultBody,
     repo=Depends(get_location_repo),
 ) -> CustomerAddressRead:

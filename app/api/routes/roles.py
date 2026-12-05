@@ -34,7 +34,7 @@ def list_roles(
 
 @router.get("/{item_id}", response_model=RoleRead)
 def get_role(
-    item_id: str,
+    item_id: int,
     service: RoleService = Depends(get_role_service),
     _: object = Depends(get_current_admin),
 ):
@@ -59,7 +59,7 @@ def create_role(
 
 @router.patch("/{item_id}", response_model=RoleRead)
 def update_role(
-    item_id: str,
+    item_id: int,
     payload: RoleUpdate,
     service: RoleService = Depends(get_role_service),
     _: object = Depends(get_current_admin),
@@ -75,7 +75,7 @@ def update_role(
 
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_role(
-    item_id: str,
+    item_id: int,
     service: RoleService = Depends(get_role_service),
     _: object = Depends(get_current_admin),
 ):

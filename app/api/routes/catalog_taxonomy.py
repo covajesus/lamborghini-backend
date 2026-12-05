@@ -1,6 +1,4 @@
 from typing import Any, Callable, Type
-from uuid import uuid4
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 
@@ -63,7 +61,7 @@ def build_taxonomy_router(
         return [TaxonomyRead.model_validate(item, from_attributes=True) for item in _sorted(items)]
 
     @router.get("/{item_id}", response_model=TaxonomyRead)
-    def get_item(item_id: str, repo=Depends(get_repo)) -> TaxonomyRead:
+    def get_item(item_id: int, repo=Depends(get_repo)) -> TaxonomyRead:
         item = repo.get_by_id(item_id)
         if not item:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
@@ -78,7 +76,7 @@ def build_taxonomy_router(
         audit: AuditLogService = Depends(get_audit_log_service),
     ) -> TaxonomyRead:
         data = payload.model_dump()
-        data["id"] = data.get("id") or str(uuid4())
+        data.pop("id", None)
         try:
             created = repo.create(entity_cls(**data))
         except ValueError as exc:
@@ -86,7 +84,7 @@ def build_taxonomy_router(
         audit.record(
             action="create",
             resource_type=resource_type,
-            resource_id=getattr(created, "id", ""),
+            resource_id=getattr(created, 'id', 0) or 0,
             summary=f"Created {resource_type} {getattr(created, 'name', '')}",
             actor=admin,
             ip_address=client_ip(request),
@@ -95,7 +93,7 @@ def build_taxonomy_router(
 
     @router.patch("/{item_id}", response_model=TaxonomyRead)
     def update_item(
-        item_id: str,
+        item_id: int,
         payload: TaxonomyUpdate,
         request: Request,
         admin: AdminUser = Depends(get_current_admin),
@@ -120,7 +118,7 @@ def build_taxonomy_router(
 
     @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_item(
-        item_id: str,
+        item_id: int,
         request: Request,
         admin: AdminUser = Depends(get_current_admin),
         repo=Depends(get_repo),

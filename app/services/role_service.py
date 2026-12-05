@@ -1,5 +1,4 @@
 import re
-from uuid import uuid4
 
 from app.domain.entities import Role
 from app.domain.permissions import ALL_PERMISSION_KEYS, next_available_color
@@ -25,12 +24,12 @@ class RoleService:
         """
         return self._repository.list()
 
-    def get_role(self, role_id: str) -> Role | None:
+    def get_role(self, role_id: int) -> Role | None:
         """
         @param role_id: Role id
         @return: Role or None
         """
-        return self._repository.get_by_id(role_id)
+        return self._repository.get_by_id(int(role_id))
 
     def create_role(self, payload: RoleCreate) -> Role:
         """
@@ -42,7 +41,7 @@ class RoleService:
         color = self._resolve_color(payload.color)
         permissions = self._sanitize_permissions(payload.permissions)
         entity = Role(
-            id=payload.id or str(uuid4()),
+            id=payload.id or None,
             key=key,
             name=payload.name.strip(),
             description=(payload.description or "").strip(),
@@ -53,12 +52,13 @@ class RoleService:
         )
         return self._repository.create(entity)
 
-    def update_role(self, role_id: str, payload: RoleUpdate) -> Role:
+    def update_role(self, role_id: int, payload: RoleUpdate) -> Role:
         """
         @param role_id: Role id
         @param payload: Update DTO
         @return: Updated role
         """
+        role_id = int(role_id)
         current = self._repository.get_by_id(role_id)
         if not current:
             raise KeyError(role_id)
@@ -82,11 +82,12 @@ class RoleService:
         changes.pop("is_system", None)
         return self._repository.update(role_id, **changes)
 
-    def delete_role(self, role_id: str) -> None:
+    def delete_role(self, role_id: int) -> None:
         """
         @param role_id: Role id
         @return: None
         """
+        role_id = int(role_id)
         current = self._repository.get_by_id(role_id)
         if not current:
             raise KeyError(role_id)
@@ -100,12 +101,12 @@ class RoleService:
             raise ValueError("Role key must be lowercase letters, numbers, _ or -")
         return normalized
 
-    def _ensure_unique_key(self, key: str, exclude_id: str | None = None) -> None:
+    def _ensure_unique_key(self, key: str, exclude_id: int | None = None) -> None:
         for item in self._repository.list():
             if item.key == key and item.id != exclude_id:
                 raise ValueError(f"Role key already exists: {key}")
 
-    def _resolve_color(self, color: str | None, exclude_id: str | None = None) -> str:
+    def _resolve_color(self, color: str | None, exclude_id: int | None = None) -> str:
         used = {
             item.color.strip().upper()
             for item in self._repository.list()

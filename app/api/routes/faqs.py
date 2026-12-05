@@ -1,5 +1,3 @@
-from uuid import uuid4
-
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials
 
@@ -37,7 +35,7 @@ def list_faqs(
 
 
 @router.get("/{faq_id}", response_model=FaqRead)
-def get_faq(faq_id: str, repo=Depends(get_faqs_repo)) -> FaqRead:
+def get_faq(faq_id: int, repo=Depends(get_faqs_repo)) -> FaqRead:
     item = repo.get_by_id(faq_id)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="FAQ not found")
@@ -51,7 +49,9 @@ def create_faq(
     repo=Depends(get_faqs_repo),
 ) -> FaqRead:
     data = payload.model_dump()
-    data["id"] = data.get("id") or str(uuid4())
+    raw_id = data.pop("id", None)
+    if raw_id not in (None, 0, "", "0"):
+        data["id"] = int(raw_id)
     try:
         created = repo.create(FaqItem(**data))
     except ValueError as exc:
@@ -61,7 +61,7 @@ def create_faq(
 
 @router.patch("/{faq_id}", response_model=FaqRead)
 def update_faq(
-    faq_id: str,
+    faq_id: int,
     payload: FaqUpdate,
     _: object = Depends(get_current_admin),
     repo=Depends(get_faqs_repo),
@@ -75,7 +75,7 @@ def update_faq(
 
 @router.delete("/{faq_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_faq(
-    faq_id: str,
+    faq_id: int,
     _: object = Depends(get_current_admin),
     repo=Depends(get_faqs_repo),
 ) -> None:

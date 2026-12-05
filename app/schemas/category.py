@@ -2,7 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class CategoryCreate(BaseModel):
-    id: str | None = None
+    id: int | None = None
     slug: str
     name: str
     line: str
@@ -22,4 +22,4 @@ class CategoryUpdate(BaseModel):
 
 class CategoryRead(CategoryCreate):
     model_config = ConfigDict(from_attributes=True)
-    id: str
+    id: int
