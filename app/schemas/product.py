@@ -12,7 +12,7 @@ def _as_image_list(value: Any) -> list[str]:
         text = value.strip()
         return [text] if text else []
     if isinstance(value, list):
-        return [str(item).strip() for item in value if str(item).strip()][:4]
+        return [str(item).strip() for item in value if str(item).strip()][:12]
     return []
 
 

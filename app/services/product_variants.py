@@ -11,7 +11,7 @@ def _option_values(option: dict) -> list[str]:
 
 def as_image_list(value) -> list[str]:
     """
-    Coerce a string or list into a max-4 image list.
+    Coerce a string or list into an image gallery (max 12).
 
     @param value: Raw image value
     @return: Clean image URLs
@@ -22,7 +22,7 @@ def as_image_list(value) -> list[str]:
         text = value.strip()
         return [text] if text else []
     if isinstance(value, list):
-        return [str(item).strip() for item in value if str(item).strip()][:4]
+        return [str(item).strip() for item in value if str(item).strip()][:12]
     return []
 
 
@@ -127,7 +127,7 @@ def ensure_variant_structure(product: Product) -> Product:
         if color not in color_images or not color_images[color]:
             color_images[color] = [fallback] if fallback else []
 
-    product.images = images[:4]
+    product.images = images[:12]
     product.image = product.images[0] if product.images else (product.image or "")
     product.options = options
     product.variants = variants
@@ -208,6 +208,6 @@ def normalize_product_payload(
         "color_images": clean_color_images,
         "colors": clean_colors,
         "sizes": clean_sizes,
-        "images": clean_gallery[:4],
+        "images": clean_gallery[:12],
         "image": primary or "",
     }

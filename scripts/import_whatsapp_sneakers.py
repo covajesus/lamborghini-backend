@@ -1,4 +1,7 @@
-"""Import WhatsApp sneaker photos from Downloads into catalog + inventory."""
+"""Import WhatsApp sneaker photos from Downloads into catalog + inventory.
+
+Each WhatsApp timestamp group is ONE individual shoe (no fake color variants).
+"""
 
 from __future__ import annotations
 
@@ -19,12 +22,12 @@ DOWNLOADS = Path.home() / "Downloads"
 UPLOAD_ROOT = Path(__file__).resolve().parents[1] / "uploads" / "products"
 UPLOAD_ROOT.mkdir(parents=True, exist_ok=True)
 
+# One product per shoe; photos under each glob belong only to that shoe.
 GROUPS = [
     {
         "id": "sn-wa-01",
         "slug": "zapatilla-lamborghini-blanca-roja",
         "name": "Zapatilla Lamborghini Blanca Roja",
-        "colors": ["Blanco", "Rojo"],
         "description": (
             "Zapatilla lifestyle Automobili Lamborghini en cuero blanco con acento rojo en el talón, "
             "escudo dorado en lengüeta y lettering en suela. Detalle de bandera italiana en el costado. "
@@ -36,7 +39,6 @@ GROUPS = [
         "id": "sn-wa-02",
         "slug": "zapatilla-lamborghini-blanca-gris",
         "name": "Zapatilla Lamborghini Blanca Gris",
-        "colors": ["Blanco", "Gris"],
         "description": (
             "Zapatilla mesh y gamuza en blanco/gris con crestón Lamborghini en oro. "
             "Media suela chunky con detalle salpicado y suela con script embutido. Estilo urbano de lujo."
@@ -47,7 +49,6 @@ GROUPS = [
         "id": "sn-wa-03",
         "slug": "zapatilla-lamborghini-mocha-crema",
         "name": "Zapatilla Lamborghini Mocha Crema",
-        "colors": ["Mocha", "Crema"],
         "description": (
             "Colorway tierra: gamuza mocha, paneles crema y acentos negros. "
             "Escudo metálico lateral, lengüeta con bull shield y suela con lettering Lamborghini."
@@ -58,7 +59,6 @@ GROUPS = [
         "id": "sn-wa-04",
         "slug": "zapatilla-lamborghini-oliva-tan",
         "name": "Zapatilla Lamborghini Oliva Tan",
-        "colors": ["Oliva", "Tan"],
         "description": (
             "Zapatilla oliva y tan con mezcla de gamuza y textil. "
             "Logo dorado, media suela blanca y suela gum con script Lamborghini. Look heritage contemporáneo."
@@ -69,7 +69,6 @@ GROUPS = [
         "id": "sn-wa-05",
         "slug": "zapatilla-lamborghini-crema-navy",
         "name": "Zapatilla Lamborghini Crema Navy",
-        "colors": ["Crema", "Navy"],
         "description": (
             "Upper crema con cordones y talón navy, línea roja de acento y escudos Lamborghini. "
             "Suela navy con lettering. Elegante y deportiva a la vez."
@@ -105,6 +104,7 @@ def main() -> None:
             if not paths:
                 print("SKIP no images", group["id"], group["glob"])
                 continue
+            # All photos for this individual shoe (no color splitting).
             urls = [copy_upload(path) for path in paths]
             product = ensure_variant_structure(
                 Product(
@@ -120,20 +120,58 @@ def main() -> None:
                     composition="Cuero, gamuza, textil y suela de goma",
                     care=CARE,
                     image=urls[0],
-                    images=urls[:4],
-                    colors=group["colors"],
+                    images=urls,
+                    colors=[],
+                    color_images={},
                     sizes=SIZES,
+                    options=[{"key": "size", "label": "Talla", "values": list(SIZES)}],
                     featured=True,
                     active=True,
                 )
             )
+            # Force single-shoe shape even if helpers try to invent colors.
+            product.colors = []
+            product.color_images = {}
+            product.options = [{"key": "size", "label": "Talla", "values": list(SIZES)}]
+            product.variants = [
+                {
+                    "id": str(uuid4()),
+                    "attributes": {"size": size},
+                    "price": None,
+                    "compare_at": None,
+                    "image": None,
+                    "active": True,
+                }
+                for size in SIZES
+            ]
+            product.images = urls
+            product.image = urls[0]
+
             existing = session.get(ProductModel, group["id"])
             row = product_to_model(product)
             if existing:
-                for column in ProductModel.__table__.columns:
-                    setattr(existing, column.name, getattr(row, column.name))
+                existing.slug = row.slug
+                existing.name = row.name
+                existing.audience = row.audience
+                existing.group_name = row.group_name
+                existing.type = row.type
+                existing.line = row.line
+                existing.price = row.price
+                existing.description = row.description
+                existing.composition = row.composition
+                existing.care = row.care
+                existing.image = row.image
+                existing.images = row.images
+                existing.colors = row.colors
+                existing.sizes = row.sizes
+                existing.options = row.options
+                existing.color_images = row.color_images
+                existing.variants = row.variants
+                existing.featured = row.featured
+                existing.compare_at = row.compare_at
+                existing.active = row.active
                 session.add(existing)
-                print("UPDATED", group["id"], "images", len(urls))
+                print("UPDATED", group["id"], "images", len(urls), "variants", len(product.variants))
             else:
                 session.add(row)
                 print("CREATED", group["id"], "images", len(urls))
