@@ -328,7 +328,7 @@ def seed_content_pages() -> list[ContentPage]:
             title="Lifestyle, no el auto",
             paragraphs=[
                 "Lamborghini Colección lleva el ADN de Sant’Agata a la calle: gorras premium, zapatillas coordinadas y el pack Six Icons.",
-                "Caps Collection es Italian Design. Footwear acompaña cada colorway. Heritage guarda crema y oliva. Six Icons son seis leyendas en un pack.",
+                "Accesorios es diseño italiano. Calzado acompaña cada colorway. Herencia guarda crema y oliva. Seis Íconos son seis leyendas en un pack.",
                 "El escudo va en el parche, en el cierre metálico y en el talón. Driven by passion.",
             ],
             sort_order=1,
@@ -537,8 +537,8 @@ def seed_product_types() -> list[ProductType]:
 
 def seed_product_lines() -> list[ProductLine]:
     return [
-        ProductLine(id="line-caps", slug="caps", name="Caps", sort_order=1),
-        ProductLine(id="line-footwear", slug="footwear", name="Footwear", sort_order=2),
-        ProductLine(id="line-heritage", slug="heritage", name="Heritage", sort_order=3),
-        ProductLine(id="line-icons", slug="icons", name="Icons", sort_order=4),
+        ProductLine(id="line-caps", slug="caps", name="Accesorios", sort_order=1),
+        ProductLine(id="line-footwear", slug="footwear", name="Calzado", sort_order=2),
+        ProductLine(id="line-heritage", slug="heritage", name="Herencia", sort_order=3),
+        ProductLine(id="line-icons", slug="icons", name="Seis Íconos", sort_order=4),
     ]
