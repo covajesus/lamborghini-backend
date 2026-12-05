@@ -158,7 +158,7 @@ def seed_settings() -> list[Setting]:
             id="set-tax-amount",
             key="tax_percent",
             label="IVA (%)",
-            value="0",
+            value="19",
             group="tax",
         ),
         Setting(
