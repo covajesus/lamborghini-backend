@@ -137,7 +137,7 @@ const COPY = {
 function buildDescription(item) {
   return [
     `Zapatillas lifestyle Automobili Lamborghini en acabado ${item.accent}. Corte en ${item.materials}, con el escudo de la casa, costuras precisas y suela de goma pensada para el día a día.`,
-    `Una síntesis de diseño italiano y espíritu de pista: la misma pasión de Sant’Agata Bolognese, ahora en la calle. Pieza de Lamborghini Colección Chile, disponible en tallas EU 39 a 44.`,
+    `Una síntesis de diseño italiano y espíritu de pista: la misma pasión de Sant’Agata Bolognese, ahora en la calle.`,
     `Ideal para completar un look Lamborghini con presencia, confort y acabados de calidad. Compra online con envíos a todo Chile.`,
   ].join('\n\n')
 }
