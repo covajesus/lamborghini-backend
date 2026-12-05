@@ -80,35 +80,8 @@ def seed_inventory() -> list[InventoryItem]:
 
 
 def seed_payments() -> list[Payment]:
-    return [
-        Payment(
-            id="pay-1",
-            reference="ORD-10021",
-            customer_name="Camila Rojas",
-            amount=189000,
-            method="Webpay",
-            status="paid",
-            paid_at="2026-11-02",
-        ),
-        Payment(
-            id="pay-2",
-            reference="ORD-10022",
-            customer_name="Diego Muñoz",
-            amount=99000,
-            method="Transferencia",
-            status="pending",
-            paid_at="2026-11-05",
-        ),
-        Payment(
-            id="pay-3",
-            reference="ORD-10023",
-            customer_name="Ana Pérez",
-            amount=129000,
-            method="Webpay",
-            status="paid",
-            paid_at="2026-11-06",
-        ),
-    ]
+    """No demo payments — dashboard sales/pending cards start at zero."""
+    return []
 
 
 def seed_staff_users() -> list[StaffUser]:
@@ -296,16 +269,8 @@ def seed_categories() -> list[Category]:
             slug="men",
             name="Hombre",
             line="Calzado, ropa interior y lifestyle de pista.",
-            image="/media/products/prod-sneaker-cream.jpg",
+            image="/media/uploads/products/ac44264663354c0480e85025f5b0ecdc.jpg",
             sort_order=1,
-        ),
-        Category(
-            id="cat-women",
-            slug="women",
-            name="Mujer",
-            line="Zapatillas y gorras de la colección lifestyle.",
-            image="/media/products/prod-sneaker-white.jpg",
-            sort_order=2,
         ),
         Category(
             id="cat-accessories",
@@ -313,7 +278,7 @@ def seed_categories() -> list[Category]:
             name="Accesorios",
             line="Gorras premium: Italian Design, ajuste metálico y escudo.",
             image="/media/products/prod-cap-cream.jpg",
-            sort_order=3,
+            sort_order=2,
         ),
     ]
 
