@@ -12,6 +12,7 @@ from app.services.email_templates import (
     render_order_received,
     render_payment_confirmed,
     render_payment_rejected,
+    render_refund_issued,
     render_status_changed,
 )
 
@@ -60,6 +61,16 @@ class EmailService:
             customer_name=order.customer_name,
             reference=order.reference,
             storefront_url=self._public_url(),
+        )
+        return self._send(to=order.customer_email, subject=subject, text=text, html=html)
+
+    def send_refund_issued(self, order: Order, *, via_gateway: bool) -> bool:
+        subject, text, html = render_refund_issued(
+            customer_name=order.customer_name,
+            reference=order.reference,
+            total=order.total,
+            storefront_url=self._public_url(),
+            via_gateway=via_gateway,
         )
         return self._send(to=order.customer_email, subject=subject, text=text, html=html)
 

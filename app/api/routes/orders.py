@@ -1,12 +1,22 @@
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
-from app.api.deps import get_current_admin, get_inventory_repo, get_order_repo, get_order_status_repo
+from app.api.deps import (
+    get_current_admin,
+    get_inventory_repo,
+    get_order_repo,
+    get_order_status_repo,
+    get_setting_repo,
+)
 from app.domain.entities import AdminUser
 from app.schemas.order import OrderRead, OrderStatusRead, OrderStatusUpdate
+from app.core.config import get_settings
+from app.domain.payment_gateways import get_payment_gateway
+from app.services.checkout_service import _setting_truthy
 from app.services.email_service import EmailService
 from app.services.inventory_service import InventoryService
 from app.services.order_fulfillment_service import OrderFulfillmentService
 from app.services.order_receipt_service import save_order_receipt
+from app.services.payment_gateway_flex import PaymentGatewayFlexClient
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -27,16 +37,26 @@ def list_orders(
     return [OrderRead.model_validate(item, from_attributes=True) for item in repo.list()]
 
 
+def _refund_klap_order(external_order_id: str, settings_repo) -> dict:
+    gateway = get_payment_gateway("checkout_flex")
+    sandbox = True
+    if gateway is not None:
+        sandbox = _setting_truthy(settings_repo, gateway.sandbox_setting_key, default=True)
+    return PaymentGatewayFlexClient(get_settings(), sandbox=sandbox).refund_order(external_order_id)
+
+
 def get_order_fulfillment_service(
     orders=Depends(get_order_repo),
     statuses=Depends(get_order_status_repo),
     inventory_repo=Depends(get_inventory_repo),
+    settings_repo=Depends(get_setting_repo),
 ) -> OrderFulfillmentService:
     return OrderFulfillmentService(
         orders,
         statuses,
         InventoryService(inventory_repo),
         email=EmailService(),
+        refund_gateway=lambda external_order_id: _refund_klap_order(external_order_id, settings_repo),
     )
 
 

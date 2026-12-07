@@ -85,6 +85,37 @@ class PaymentGatewayFlexClient:
             raise PaymentGatewayFlexError("Gateway status response is not an object")
         return data
 
+    def refund_order(self, order_id: str, *, amount: int | None = None) -> dict[str, Any]:
+        """
+        POST /payment-gateway/v1/orders/{id}/refund.
+
+        No amount means a full refund. A smaller amount is a partial refund.
+
+        @param order_id: Provider order id
+        @param amount: CLP amount, or None for the full charge
+        @return: Provider refund JSON
+        """
+        external_id = (order_id or "").strip()
+        if not external_id:
+            raise PaymentGatewayFlexError("Gateway order id is empty")
+        url = f"{self.orders_url.rstrip('/')}/{external_id}/refund"
+        body: dict[str, Any] = {} if amount is None else {"amount": int(amount)}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Apikey": self.api_key,
+        }
+        with httpx.Client(timeout=30.0) as client:
+            response = client.post(url, json=body, headers=headers)
+        if response.status_code not in (200, 201):
+            raise PaymentGatewayFlexError(
+                f"Gateway refund failed ({response.status_code}): {response.text[:500]}"
+            )
+        data = response.json()
+        if not isinstance(data, dict):
+            raise PaymentGatewayFlexError("Gateway refund response is not an object")
+        return data
+
     def expected_webhook_apikey(self, reference_id: str, order_id: str) -> str:
         """
         SHA-256(reference_id + order_id + private_api_key) per integration guide.

@@ -194,7 +194,7 @@ _STATUS_COPY = {
     "processing": "Tu pedido está en proceso. Estamos preparando tus productos.",
     "confirmed": "Tu pedido fue confirmado. Pronto coordinaremos el envío.",
     "shipped": "Tu pedido fue enviado.",
-    "returned": "Registramos la devolución de tu pedido. Si corresponde un reembolso, te contactaremos.",
+    "returned": "Registramos la devolución de tu pedido y el reembolso del pago.",
 }
 
 
@@ -243,6 +243,50 @@ def render_status_changed(
         f"Pedido {reference}. Total {_money(total)}.\n\n"
         f"Lamborghini Colección Chile\n"
     )
+    return subject, text, html
+
+
+def render_refund_issued(
+    *,
+    customer_name: str,
+    reference: str,
+    total: int,
+    storefront_url: str,
+    via_gateway: bool,
+) -> tuple[str, str, str]:
+    """
+    @return: subject, text body, html body
+    """
+    subject = f"Reembolso de tu pago · {reference}"
+    name = escape(customer_name or "Cliente")
+    if via_gateway:
+        detail = (
+            f"Hola {name}, reembolsamos <strong>{_money(total)}</strong> del pedido "
+            f"<strong>{escape(reference)}</strong> por el mismo medio de pago. "
+            "Klap devuelve el dinero a tu tarjeta. El plazo lo define el banco emisor."
+        )
+        plain = (
+            f"Reembolsamos {_money(total)} del pedido {reference} por el mismo medio de pago. "
+            "Klap devuelve el dinero a tu tarjeta."
+        )
+    else:
+        detail = (
+            f"Hola {name}, registramos la devolución del pedido <strong>{escape(reference)}</strong> "
+            f"por <strong>{_money(total)}</strong>."
+        )
+        plain = f"Registramos la devolución del pedido {reference} por {_money(total)}."
+    body = f"""
+      <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.18em;text-transform:uppercase;color:#c8a96b;">Reembolso</p>
+      <h1 style="margin:0 0 16px;font-size:26px;line-height:1.2;font-weight:700;">Devolvimos tu pago</h1>
+      <p style="margin:0;font-size:15px;line-height:1.6;color:#333;">{detail}</p>
+    """
+    html = _shell(
+        title=subject,
+        preheader=f"Reembolso de {reference}.",
+        body=body,
+        storefront_url=storefront_url,
+    )
+    text = f"Hola {customer_name},\n\n{plain}\n\nLamborghini Colección Chile\n"
     return subject, text, html
 
 

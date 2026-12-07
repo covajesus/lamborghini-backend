@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from app.domain.entities import Order
 from app.services.email_service import EmailService
@@ -14,11 +15,19 @@ logger = logging.getLogger(__name__)
 class OrderFulfillmentService:
     """Move a paid order through fulfillment and restore stock on return."""
 
-    def __init__(self, orders, statuses, inventory: InventoryService, email: EmailService | None = None) -> None:
+    def __init__(
+        self,
+        orders,
+        statuses,
+        inventory: InventoryService,
+        email: EmailService | None = None,
+        refund_gateway: Callable[[str], dict] | None = None,
+    ) -> None:
         self._orders = orders
         self._statuses = statuses
         self._inventory = inventory
         self._email = email or EmailService()
+        self._refund_gateway = refund_gateway
 
     def change_status(self, order_id: int, status_code: str) -> Order:
         """
@@ -41,9 +50,12 @@ class OrderFulfillmentService:
             return order
 
         payload = dict(order.provider_payload or {})
-        if code == "returned" and not payload.get("inventory_restored"):
-            self._restock(order)
-            payload["inventory_restored"] = True
+        refunded_now = False
+        if code == "returned":
+            refunded_now = self._refund_gateway_payment(order, payload)
+            if not payload.get("inventory_restored"):
+                self._restock(order)
+                payload["inventory_restored"] = True
 
         updated = self._orders.update(
             order.id,
@@ -52,7 +64,10 @@ class OrderFulfillmentService:
             provider_payload=payload,
         )
         try:
-            self._email.send_status_changed(updated)
+            if code == "returned":
+                self._email.send_refund_issued(updated, via_gateway=refunded_now or bool(payload.get("klap_refunded")))
+            else:
+                self._email.send_status_changed(updated)
         except Exception:
             logger.exception("status email failed order=%s", order.reference)
         return updated
@@ -65,6 +80,37 @@ class OrderFulfillmentService:
         @return: Updated order
         """
         return self.change_status(order_id, "returned")
+
+    def _refund_gateway_payment(self, order: Order, payload: dict) -> bool:
+        """
+        Ask Klap to return the full charge. Simulated orders skip the gateway.
+
+        @param order: Order being returned
+        @param payload: Provider payload mutated with the refund result
+        @return: True when this call refunded the Klap charge
+        """
+        method = (order.payment_method or order.payment_provider or "").strip().lower()
+        if method not in {"checkout_flex", "klap"}:
+            return False
+        if payload.get("klap_refunded"):
+            return False
+        external_id = (order.external_order_id or "").strip()
+        if not external_id:
+            raise ValueError("Este pedido no tiene el identificador de Klap para reembolsar")
+        if self._refund_gateway is None:
+            raise ValueError("No hay conexión con Klap para reembolsar")
+        try:
+            result = self._refund_gateway(external_id)
+        except Exception as exc:
+            raise ValueError("Klap no pudo reembolsar el pago. El pedido sigue sin devolución.") from exc
+        payload["klap_refunded"] = True
+        if isinstance(result, dict):
+            payload["klap_refund"] = {
+                key: result.get(key)
+                for key in ("status", "type", "amount", "mc_code", "refundable_amount")
+                if key in result
+            }
+        return True
 
     def _restock(self, order: Order) -> None:
         for line in order.lines or []:

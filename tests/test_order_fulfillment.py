@@ -1,6 +1,22 @@
-from app.api.deps import get_inventory_repo
-from app.services.email_templates import render_payment_confirmed
-from tests.test_orders_checkout import auth_headers, build_client
+import importlib.util
+from datetime import datetime, timezone
+from pathlib import Path
+
+_checkout = importlib.util.spec_from_file_location(
+    "order_checkout_helpers",
+    Path(__file__).with_name("test_orders_checkout.py"),
+)
+_checkout_module = importlib.util.module_from_spec(_checkout)
+_checkout.loader.exec_module(_checkout_module)
+auth_headers = _checkout_module.auth_headers
+build_client = _checkout_module.build_client
+
+from app.api.deps import get_inventory_repo, get_order_repo, get_order_status_repo
+from app.domain.entities import Order
+from app.services.email_templates import render_payment_confirmed, render_refund_issued
+from app.services.inventory_service import InventoryService
+from app.services.order_fulfillment_service import OrderFulfillmentService
+from app.services.payment_gateway_flex import PaymentGatewayFlexError
 
 
 def _place_simulated(client):
@@ -66,6 +82,95 @@ def test_status_change_emails_and_return_restocks() -> None:
     assert again.status_code == 409
     still = next(item for item in get_inventory_repo().list() if int(item.id) == int(before.id))
     assert int(still.quantity) == qty_after_sale + 2
+
+
+def test_refund_email_names_the_amount_and_klap() -> None:
+    _subject, text, html = render_refund_issued(
+        customer_name="Ana",
+        reference="LB-7F25EE",
+        total=118988,
+        storefront_url="https://lamborghinichile.cl",
+        via_gateway=True,
+    )
+    assert "Reembolso" in _subject
+    assert "118.988" in text
+    assert "Klap" in html
+
+
+def test_return_of_klap_order_refunds_before_marking_returned() -> None:
+    build_client(gateway_on=True)
+    stock = next(item for item in get_inventory_repo().list() if int(item.product_id) == 1)
+    order = get_order_repo().create(
+        Order(
+            reference="LB-REFUND",
+            created_at=datetime.now(timezone.utc).isoformat(),
+            customer_name="Ana Pérez",
+            customer_email="ana@example.com",
+            total=99000,
+            status="paid",
+            status_code="paid",
+            lines=[
+                {
+                    "product_id": 1,
+                    "qty": 1,
+                    "name": "Zapatilla",
+                    "unit_price": 99000,
+                    "line_total": 99000,
+                    "inventory_id": stock.id,
+                }
+            ],
+            payment_method="checkout_flex",
+            payment_provider="checkout_flex",
+            external_order_id="klap-order-1",
+        )
+    )
+    calls: list[str] = []
+
+    def refund(external_order_id: str) -> dict:
+        calls.append(external_order_id)
+        return {"status": "completed", "type": "refund", "amount": 99000}
+
+    service = OrderFulfillmentService(
+        get_order_repo(),
+        get_order_status_repo(),
+        InventoryService(get_inventory_repo()),
+        refund_gateway=refund,
+    )
+    updated = service.return_order(order.id)
+    assert calls == ["klap-order-1"]
+    assert updated.status_code == "returned" or updated.status == "returned"
+    assert updated.provider_payload["klap_refunded"] is True
+
+    def fail(_external_order_id: str) -> dict:
+        raise PaymentGatewayFlexError("no")
+
+    blocked = get_order_repo().create(
+        Order(
+            reference="LB-NOREFUND",
+            created_at=datetime.now(timezone.utc).isoformat(),
+            customer_name="Ana Pérez",
+            customer_email="ana@example.com",
+            total=99000,
+            status="paid",
+            status_code="paid",
+            payment_method="checkout_flex",
+            external_order_id="klap-order-2",
+        )
+    )
+    failing = OrderFulfillmentService(
+        get_order_repo(),
+        get_order_status_repo(),
+        InventoryService(get_inventory_repo()),
+        refund_gateway=fail,
+    )
+    try:
+        failing.return_order(blocked.id)
+        raised = False
+    except ValueError:
+        raised = True
+    assert raised
+    kept = get_order_repo().get_by_id(blocked.id)
+    assert (kept.status_code or kept.status) == "paid"
 
 
 def test_reconcile_paid_gateway_status_creates_order() -> None:
