@@ -15,13 +15,17 @@ DEFAULT_ORDER_STATUSES: list[OrderStatus] = [
         color_tip="warning",
         sort_order=10,
         is_terminal=False,
+        is_open=False,
+        allows_manual=False,
     ),
     OrderStatus(
         code="paid",
         name="Pagado",
         color_tip="success",
         sort_order=20,
-        is_terminal=True,
+        is_terminal=False,
+        is_open=True,
+        allows_manual=False,
     ),
     OrderStatus(
         code="rejected",
@@ -29,13 +33,53 @@ DEFAULT_ORDER_STATUSES: list[OrderStatus] = [
         color_tip="danger",
         sort_order=30,
         is_terminal=True,
+        is_open=False,
+        allows_manual=False,
     ),
     OrderStatus(
         code="simulated",
         name="Pago simulado",
         color_tip="info",
         sort_order=40,
+        is_terminal=False,
+        is_open=True,
+        allows_manual=False,
+    ),
+    OrderStatus(
+        code="processing",
+        name="En proceso",
+        color_tip="warning",
+        sort_order=50,
+        is_terminal=False,
+        is_open=True,
+        allows_manual=True,
+    ),
+    OrderStatus(
+        code="confirmed",
+        name="Confirmado",
+        color_tip="success",
+        sort_order=60,
+        is_terminal=False,
+        is_open=True,
+        allows_manual=True,
+    ),
+    OrderStatus(
+        code="shipped",
+        name="Enviado",
+        color_tip="info",
+        sort_order=70,
+        is_terminal=False,
+        is_open=True,
+        allows_manual=True,
+    ),
+    OrderStatus(
+        code="returned",
+        name="Devuelto",
+        color_tip="danger",
+        sort_order=80,
         is_terminal=True,
+        is_open=False,
+        allows_manual=True,
     ),
 ]
 
@@ -119,10 +163,21 @@ class SqlOrderStatusRepository:
             return order_status_to_entity(row)
 
     def ensure_seeded(self) -> None:
+        """Insert missing catalog statuses and refresh canonical labels."""
         with self._session_factory() as session:
-            count = session.scalar(select(OrderStatusModel.id).limit(1))
-            if count is not None:
-                return
+            existing = {
+                row.code: row for row in session.scalars(select(OrderStatusModel)).all()
+            }
             for item in DEFAULT_ORDER_STATUSES:
-                session.add(order_status_to_model(item))
+                row = existing.get(item.code)
+                if row is None:
+                    session.add(order_status_to_model(item))
+                    continue
+                row.name = item.name
+                row.color_tip = item.color_tip
+                row.sort_order = item.sort_order
+                row.is_terminal = item.is_terminal
+                row.is_open = item.is_open
+                row.allows_manual = item.allows_manual
+                row.active = True
             session.commit()

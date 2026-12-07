@@ -1,8 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.deps import get_current_admin, get_order_repo, get_order_status_repo
+from app.api.deps import get_current_admin, get_inventory_repo, get_order_repo, get_order_status_repo
 from app.domain.entities import AdminUser
-from app.schemas.order import OrderRead, OrderStatusRead
+from app.schemas.order import OrderRead, OrderStatusRead, OrderStatusUpdate
+from app.services.email_service import EmailService
+from app.services.inventory_service import InventoryService
+from app.services.order_fulfillment_service import OrderFulfillmentService
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -21,6 +24,50 @@ def list_orders(
     _: AdminUser = Depends(get_current_admin),
 ) -> list[OrderRead]:
     return [OrderRead.model_validate(item, from_attributes=True) for item in repo.list()]
+
+
+def get_order_fulfillment_service(
+    orders=Depends(get_order_repo),
+    statuses=Depends(get_order_status_repo),
+    inventory_repo=Depends(get_inventory_repo),
+) -> OrderFulfillmentService:
+    return OrderFulfillmentService(
+        orders,
+        statuses,
+        InventoryService(inventory_repo),
+        email=EmailService(),
+    )
+
+
+@router.patch("/{order_id}/status", response_model=OrderRead)
+def update_order_status(
+    order_id: int,
+    payload: OrderStatusUpdate,
+    service: OrderFulfillmentService = Depends(get_order_fulfillment_service),
+    _: AdminUser = Depends(get_current_admin),
+) -> OrderRead:
+    try:
+        item = service.change_status(order_id, payload.status_code)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return OrderRead.model_validate(item, from_attributes=True)
+
+
+@router.post("/{order_id}/return", response_model=OrderRead)
+def return_order(
+    order_id: int,
+    service: OrderFulfillmentService = Depends(get_order_fulfillment_service),
+    _: AdminUser = Depends(get_current_admin),
+) -> OrderRead:
+    try:
+        item = service.return_order(order_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return OrderRead.model_validate(item, from_attributes=True)
 
 
 @router.get("/{order_id}", response_model=OrderRead)

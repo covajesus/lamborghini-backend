@@ -1,5 +1,5 @@
-from sqlalchemy import Boolean, Float, Integer, JSON, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
@@ -266,20 +266,39 @@ class AuditLogModel(Base):
 
 class OrderStatusModel(Base):
     __tablename__ = "order_statuses"
+    __table_args__ = {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"}
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column("order_status_id", Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(40), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120))
     color_tip: Mapped[str] = mapped_column(String(20), default="info")
     sort_order: Mapped[int] = mapped_column(Integer, default=0, index=True)
     is_terminal: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_open: Mapped[bool] = mapped_column(Boolean, default=False)
+    allows_manual: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class OrderLineModel(Base):
+    __tablename__ = "order_lines"
+    __table_args__ = {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"}
+
+    id: Mapped[int] = mapped_column("order_line_id", Integer, primary_key=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.order_id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[int] = mapped_column(Integer, index=True)
+    variant_id: Mapped[str] = mapped_column(String(80), default="")
+    name: Mapped[str] = mapped_column(String(200), default="")
+    qty: Mapped[int] = mapped_column(Integer)
+    unit_price: Mapped[int] = mapped_column(Integer, default=0)
+    line_total: Mapped[int] = mapped_column(Integer, default=0)
+    inventory_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class OrderModel(Base):
     __tablename__ = "orders"
+    __table_args__ = {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"}
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column("order_id", Integer, primary_key=True, autoincrement=True)
     reference: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     created_at: Mapped[str] = mapped_column(String(40), index=True)
     customer_name: Mapped[str] = mapped_column(String(160))
@@ -287,13 +306,21 @@ class OrderModel(Base):
     customer_phone: Mapped[str] = mapped_column(String(60), default="")
     address_id: Mapped[int] = mapped_column(Integer, default=0)
     address_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
-    lines: Mapped[list] = mapped_column(JSON, default=list)
     subtotal: Mapped[int] = mapped_column(Integer, default=0)
     shipping: Mapped[int] = mapped_column(Integer, default=0)
     tax: Mapped[int] = mapped_column(Integer, default=0)
     total: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(40), index=True, default="pending")
-    status_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    status_id: Mapped[int | None] = mapped_column(
+        "order_status_id",
+        ForeignKey("order_statuses.order_status_id"),
+        nullable=True,
+        index=True,
+    )
+    line_rows: Mapped[list[OrderLineModel]] = relationship(
+        cascade="all, delete-orphan",
+        order_by="OrderLineModel.id",
+    )
     payment_method: Mapped[str] = mapped_column(String(80), default="simulated")
     payment_provider: Mapped[str] = mapped_column(String(40), default="")
     external_order_id: Mapped[str] = mapped_column(String(120), default="", index=True)
@@ -304,8 +331,9 @@ class OrderModel(Base):
 
 class CheckoutSessionModel(Base):
     __tablename__ = "checkout_sessions"
+    __table_args__ = {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"}
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column("checkout_session_id", Integer, primary_key=True, autoincrement=True)
     reference: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     created_at: Mapped[str] = mapped_column(String(40), index=True)
     customer_name: Mapped[str] = mapped_column(String(160))
@@ -324,5 +352,9 @@ class CheckoutSessionModel(Base):
     redirect_url: Mapped[str] = mapped_column(String(500), default="")
     provider_payload: Mapped[dict] = mapped_column(JSON, default=dict)
     reservations: Mapped[list] = mapped_column(JSON, default=list)
-    order_id: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("orders.order_id"),
+        nullable=True,
+        index=True,
+    )
     active: Mapped[bool] = mapped_column(Boolean, default=True)

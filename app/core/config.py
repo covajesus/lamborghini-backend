@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     payment_gateway_flex_methods: str = "tarjetas"
     storefront_base_url: str = "http://localhost:5180"
     public_api_base_url: str = "http://127.0.0.1:7776/api/v1"
+    email_public_base_url: str = "https://lamborghinichile.cl"
+    payment_status_poll_seconds: int = 90
 
     # Transactional email (SMTP). Leave smtp_host empty to log-only / no-op in local.
     smtp_host: str = ""
@@ -52,9 +54,9 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_use_tls: bool = True
-    smtp_from_email: str = "pedidos@lamborghinichile.cl"
+    smtp_from_email: str = "info@lamborghinichile.cl"
     smtp_from_name: str = "Lamborghini Colección"
-    smtp_reply_to: str = "soporte@lamborghinichile.cl"
+    smtp_reply_to: str = "info@lamborghinichile.cl"
 
 
 @lru_cache

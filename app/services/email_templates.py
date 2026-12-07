@@ -35,6 +35,7 @@ def _rows(lines: list[dict[str, Any]]) -> str:
 
 def _shell(*, title: str, preheader: str, body: str, storefront_url: str) -> str:
     home = escape(storefront_url.rstrip("/"))
+    logo = f"{home}/logo-lamborghini.svg"
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -50,6 +51,7 @@ def _shell(*, title: str, preheader: str, body: str, storefront_url: str) -> str
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #e8e8e8;">
           <tr>
             <td style="background:#0b0b0b;padding:28px 32px;text-align:center;">
+              <img src="{logo}" alt="Lamborghini Colección" width="168" style="display:block;margin:0 auto 12px;height:auto;border:0;" />
               <div style="font-size:11px;letter-spacing:0.28em;text-transform:uppercase;color:#c8a96b;">Lamborghini</div>
               <div style="margin-top:8px;font-size:22px;letter-spacing:0.08em;text-transform:uppercase;color:#ffffff;font-weight:700;">Colección</div>
             </td>
@@ -152,29 +154,93 @@ def render_payment_confirmed(
     reference: str,
     total: int,
     storefront_url: str,
+    lines: list[dict[str, Any]] | None = None,
 ) -> tuple[str, str, str]:
     subject = f"Pago confirmado · {reference}"
     name = escape(customer_name or "Cliente")
+    items = _rows(list(lines or []))
+    items_block = (
+        f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:8px 0 18px;">{items}</table>'
+        if items
+        else ""
+    )
     body = f"""
       <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.18em;text-transform:uppercase;color:#c8a96b;">Pago</p>
-      <h1 style="margin:0 0 16px;font-size:26px;line-height:1.2;font-weight:700;">Pago recibido</h1>
+      <h1 style="margin:0 0 16px;font-size:26px;line-height:1.2;font-weight:700;">Tu pago ha sido confirmado</h1>
       <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#333;">
-        Hola {name}, confirmamos el pago de tu pedido <strong>{escape(reference)}</strong>
-        por <strong>{_money(total)}</strong>.
+        Hola {name}, tu pago ha sido confirmado. El pedido <strong>{escape(reference)}</strong>
+        por <strong>{_money(total)}</strong> ya está en preparación.
       </p>
+      {items_block}
       <p style="margin:0;font-size:14px;line-height:1.6;color:#555;">
-        Ya puedes considerar el pedido en preparación. Si necesitas ayuda, responde este correo.
+        Te avisaremos cuando el estado del pedido cambie. Si necesitas ayuda, responde este correo.
       </p>
     """
     html = _shell(
         title=subject,
-        preheader=f"Pago confirmado para {reference}.",
+        preheader=f"Tu pago ha sido confirmado para {reference}.",
         body=body,
         storefront_url=storefront_url,
     )
     text = (
         f"Hola {customer_name},\n\n"
-        f"Confirmamos el pago de tu pedido {reference} por {_money(total)}.\n\n"
+        f"Tu pago ha sido confirmado. Pedido {reference} por {_money(total)}.\n\n"
+        f"Lamborghini Colección Chile\n"
+    )
+    return subject, text, html
+
+
+_STATUS_COPY = {
+    "processing": "Tu pedido está en proceso. Estamos preparando tus productos.",
+    "confirmed": "Tu pedido fue confirmado. Pronto coordinaremos el envío.",
+    "shipped": "Tu pedido fue enviado.",
+    "returned": "Registramos la devolución de tu pedido. Si corresponde un reembolso, te contactaremos.",
+}
+
+
+def render_status_changed(
+    *,
+    customer_name: str,
+    reference: str,
+    status: str,
+    total: int,
+    storefront_url: str,
+    lines: list[dict[str, Any]] | None = None,
+) -> tuple[str, str, str]:
+    """
+    @return: subject, text body, html body
+    """
+    from app.domain.order_statuses import order_status_label_es
+
+    status_label = order_status_label_es(status, fallback=status)
+    subject = f"Pedido {status_label.lower()} · {reference}"
+    name = escape(customer_name or "Cliente")
+    message = _STATUS_COPY.get((status or "").strip().lower(), f"El estado de tu pedido ahora es {status_label}.")
+    items = _rows(list(lines or []))
+    items_block = (
+        f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:8px 0 18px;">{items}</table>'
+        if items
+        else ""
+    )
+    body = f"""
+      <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.18em;text-transform:uppercase;color:#c8a96b;">Pedido</p>
+      <h1 style="margin:0 0 16px;font-size:26px;line-height:1.2;font-weight:700;">{escape(status_label)}</h1>
+      <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#333;">
+        Hola {name}, {escape(message)} Referencia <strong>{escape(reference)}</strong>.
+        Total <strong>{_money(total)}</strong>.
+      </p>
+      {items_block}
+    """
+    html = _shell(
+        title=subject,
+        preheader=f"{status_label}: {reference}.",
+        body=body,
+        storefront_url=storefront_url,
+    )
+    text = (
+        f"Hola {customer_name},\n\n"
+        f"{message}\n"
+        f"Pedido {reference}. Total {_money(total)}.\n\n"
         f"Lamborghini Colección Chile\n"
     )
     return subject, text, html

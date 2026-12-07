@@ -5,6 +5,10 @@ ORDER_STATUS_LABELS_ES: dict[str, str] = {
     "paid": "Pagado",
     "rejected": "Rechazado",
     "simulated": "Pago simulado",
+    "processing": "En proceso",
+    "confirmed": "Confirmado",
+    "shipped": "Enviado",
+    "returned": "Devuelto",
 }
 
 # Color tip keys used by admin badges (warning | success | danger | info).
@@ -13,7 +17,22 @@ ORDER_STATUS_COLOR_TIPS: dict[str, str] = {
     "paid": "success",
     "rejected": "danger",
     "simulated": "info",
+    "processing": "warning",
+    "confirmed": "success",
+    "shipped": "info",
+    "returned": "danger",
 }
+
+# Statuses an admin can set after payment (English codes).
+FULFILLMENT_STATUS_CODES: tuple[str, ...] = ("processing", "confirmed", "shipped", "returned")
+# Orders that may enter the fulfillment flow.
+MUTABLE_ORDER_STATUS_CODES: tuple[str, ...] = (
+    "paid",
+    "simulated",
+    "processing",
+    "confirmed",
+    "shipped",
+)
 
 
 def order_status_label_es(code: str, fallback: str = "") -> str:

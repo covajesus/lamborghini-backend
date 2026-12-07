@@ -1,6 +1,12 @@
 from pydantic import BaseModel, Field
 
 
+class OrderStatusUpdate(BaseModel):
+    """Admin request to move an order to a fulfillment status."""
+
+    status_code: str = Field(min_length=1, max_length=40)
+
+
 class OrderStatusRead(BaseModel):
     """Catalog status for admin selects / labels."""
 
@@ -10,6 +16,8 @@ class OrderStatusRead(BaseModel):
     color_tip: str = "info"
     sort_order: int = 0
     is_terminal: bool = False
+    is_open: bool = False
+    allows_manual: bool = False
     active: bool = True
 
 

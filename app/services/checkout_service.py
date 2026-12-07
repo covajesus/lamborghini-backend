@@ -1,3 +1,4 @@
+import logging
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any
@@ -17,6 +18,29 @@ from app.schemas.checkout import (
 from app.services.email_service import EmailService
 from app.services.inventory_service import InventoryService
 from app.services.payment_gateway_flex import PaymentGatewayFlexClient, PaymentGatewayFlexError
+
+logger = logging.getLogger(__name__)
+
+_GATEWAY_PAID_STATUSES = {"completed", "paid", "approved", "success", "confirmed"}
+_GATEWAY_REJECTED_STATUSES = {"rejected", "cancelled", "canceled", "failed", "expired", "void"}
+
+
+def _stamp_inventory(lines: list[dict], stock_rows: list[dict]) -> list[dict]:
+    """Copy inventory ids onto order lines so a later return restocks the same row."""
+    by_product: dict[int, int] = {}
+    for row in stock_rows:
+        product_id = int(row.get("product_id") or 0)
+        inventory_id = int(row.get("inventory_id") or 0)
+        if product_id and inventory_id and product_id not in by_product:
+            by_product[product_id] = inventory_id
+    stamped: list[dict] = []
+    for line in lines:
+        copy = dict(line)
+        inventory_id = by_product.get(int(copy.get("product_id") or 0))
+        if inventory_id:
+            copy["inventory_id"] = inventory_id
+        stamped.append(copy)
+    return stamped
 
 
 def _setting_truthy(settings_repo: Any, key: str, default: bool = False) -> bool:
@@ -214,6 +238,10 @@ class CheckoutService:
                     remaining=updated.quantity,
                 )
             )
+        lines = _stamp_inventory(
+            lines,
+            [{"product_id": move.product_id, "inventory_id": move.inventory_id} for move in moves],
+        )
 
         order = Order(
             id=None,
@@ -254,10 +282,7 @@ class CheckoutService:
     def _start_gateway_payment(
         self, session: CheckoutSession, *, sandbox: bool
     ) -> CheckoutPaymentSession:
-        factory = self._gateway_client_factory or (
-            lambda s, sandbox_flag: PaymentGatewayFlexClient(s, sandbox=sandbox_flag)
-        )
-        client: PaymentGatewayFlexClient = factory(self._app_settings, sandbox)
+        client: PaymentGatewayFlexClient = self._gateway_client(sandbox=sandbox)
 
         name_parts = session.customer_name.split(None, 1)
         first_name = name_parts[0] if name_parts else "Cliente"
@@ -332,7 +357,9 @@ class CheckoutService:
             script_url=client.script_url,
         )
 
-    def get_status(self, reference: str) -> CheckoutStatusResponse:
+    def get_status(self, reference: str, *, reconcile: bool = False) -> CheckoutStatusResponse:
+        if reconcile:
+            self.reconcile_reference(reference)
         order = self._orders.get_by_reference(reference)
         if order:
             code = order.status_code or order.status
@@ -393,6 +420,13 @@ class CheckoutService:
                 return order
 
         moves = self._commit_reservations(session.reservations)
+        paid_lines = _stamp_inventory(
+            list(session.lines or []),
+            [
+                {"product_id": row.get("product_id"), "inventory_id": row.get("inventory_id")}
+                for row in (session.reservations or [])
+            ],
+        )
         order = Order(
             id=None,
             reference=session.reference,
@@ -402,7 +436,7 @@ class CheckoutService:
             customer_phone=session.customer_phone,
             address_id=session.address_id,
             address_snapshot=dict(session.address_snapshot or {}),
-            lines=list(session.lines or []),
+            lines=paid_lines,
             subtotal=session.subtotal,
             shipping=session.shipping,
             tax=session.tax,
@@ -471,6 +505,73 @@ class CheckoutService:
             self._email.send_payment_rejected(refreshed)
         except Exception:
             pass
+
+    def reconcile_reference(self, reference: str) -> None:
+        """Ask Klap for a pending checkout and apply paid or rejected when the webhook was missed."""
+        needle = (reference or "").strip()
+        if not needle or self._sessions is None:
+            return
+        existing = self._orders.get_by_reference(needle)
+        if existing and (existing.status_code or existing.status) not in {"", "pending"}:
+            return
+        session = self._sessions.get_by_reference(needle)
+        if session is None or session.status != "pending" or not session.external_order_id:
+            return
+        self._apply_gateway_status(session)
+
+    def reconcile_pending_sessions(self) -> int:
+        """
+        Poll every pending gateway session.
+
+        @return: Number of sessions moved to paid or rejected
+        """
+        if self._sessions is None:
+            return 0
+        updated = 0
+        for session in self._sessions.list():
+            if session.status != "pending" or not session.external_order_id:
+                continue
+            if self._apply_gateway_status(session):
+                updated += 1
+        return updated
+
+    def _apply_gateway_status(self, session: CheckoutSession) -> bool:
+        client = self._gateway_client(sandbox=self._gateway_sandbox())
+        if not hasattr(client, "get_order"):
+            return False
+        try:
+            payload = client.get_order(session.external_order_id)
+        except Exception:
+            logger.exception("gateway status lookup failed reference=%s", session.reference)
+            return False
+        status = str(payload.get("status") or payload.get("payment_status") or "").strip().lower()
+        if status in _GATEWAY_PAID_STATUSES:
+            self.mark_paid(
+                reference_id=session.reference,
+                external_order_id=session.external_order_id,
+                payload=payload,
+            )
+            return True
+        if status in _GATEWAY_REJECTED_STATUSES:
+            self.mark_rejected(
+                reference_id=session.reference,
+                external_order_id=session.external_order_id,
+                payload=payload,
+            )
+            return True
+        return False
+
+    def _gateway_sandbox(self) -> bool:
+        gateway = get_payment_gateway("checkout_flex")
+        if gateway is None:
+            return True
+        return _setting_truthy(self._settings_repo, gateway.sandbox_setting_key, default=True)
+
+    def _gateway_client(self, *, sandbox: bool) -> Any:
+        factory = self._gateway_client_factory or (
+            lambda settings, sandbox_flag: PaymentGatewayFlexClient(settings, sandbox=sandbox_flag)
+        )
+        return factory(self._app_settings, sandbox)
 
     def _commit_reservations(self, reservations: list[dict]) -> list[CheckoutStockMove]:
         moves: list[CheckoutStockMove] = []

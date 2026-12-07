@@ -62,6 +62,29 @@ class PaymentGatewayFlexClient:
             raise PaymentGatewayFlexError("Gateway response missing order_id")
         return data
 
+    def get_order(self, order_id: str) -> dict[str, Any]:
+        """
+        GET the provider order so a missed webhook can still confirm payment.
+
+        @param order_id: Provider order id stored on the checkout session
+        @return: Provider JSON (expects a status field)
+        """
+        external_id = (order_id or "").strip()
+        if not external_id:
+            raise PaymentGatewayFlexError("Gateway order id is empty")
+        url = f"{self.orders_url.rstrip('/')}/{external_id}"
+        headers = {"Accept": "application/json", "Apikey": self.api_key}
+        with httpx.Client(timeout=20.0) as client:
+            response = client.get(url, headers=headers)
+        if response.status_code not in (200, 201):
+            raise PaymentGatewayFlexError(
+                f"Gateway status failed ({response.status_code}): {response.text[:500]}"
+            )
+        data = response.json()
+        if not isinstance(data, dict):
+            raise PaymentGatewayFlexError("Gateway status response is not an object")
+        return data
+
     def expected_webhook_apikey(self, reference_id: str, order_id: str) -> str:
         """
         SHA-256(reference_id + order_id + private_api_key) per integration guide.

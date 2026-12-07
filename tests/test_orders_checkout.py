@@ -276,4 +276,4 @@ def test_list_order_statuses() -> None:
     response = client.get("/api/v1/orders/statuses", headers=auth_headers(client))
     assert response.status_code == 200
     codes = {row["code"] for row in response.json()}
-    assert {"pending", "paid", "rejected", "simulated"} <= codes
+    assert {"pending", "paid", "rejected", "simulated", "processing", "confirmed", "shipped", "returned"} <= codes

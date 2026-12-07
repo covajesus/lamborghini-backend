@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -231,12 +232,22 @@ async def lifespan(_: FastAPI):
     @param _: FastAPI application instance (unused)
     @return: Async context manager for startup and shutdown
     """
+    from app.api.routes.checkout import payment_reconcile_loop
+
     settings = get_settings()
     if settings.persistence == "memory":
         _configure_memory()
     else:
         _configure_sql()
-    yield
+    poller = asyncio.create_task(payment_reconcile_loop())
+    try:
+        yield
+    finally:
+        poller.cancel()
+        try:
+            await poller
+        except asyncio.CancelledError:
+            pass
 
 
 def create_app() -> FastAPI:

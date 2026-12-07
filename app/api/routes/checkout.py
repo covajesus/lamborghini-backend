@@ -65,7 +65,7 @@ def checkout_session_status(
 ) -> CheckoutStatusResponse:
     """Poll checkout/order status by business reference (return URL)."""
     try:
-        return service.get_status(reference)
+        return service.get_status(reference, reconcile=True)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -118,3 +118,43 @@ async def webhook_reject(
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return {"status": "ok"}
+
+
+async def payment_reconcile_loop() -> None:
+    """Background poll of pending Klap orders when the confirm webhook does not arrive."""
+    import asyncio
+    import logging
+
+    from app.api.deps import (
+        get_audit_log_repo,
+        get_checkout_session_repo,
+        get_inventory_repo,
+        get_order_repo,
+        get_order_status_repo,
+        get_setting_repo,
+    )
+    from app.core.config import get_settings
+    from app.services.checkout_service import CheckoutService
+    from app.services.inventory_service import InventoryService
+
+    log = logging.getLogger(__name__)
+    while True:
+        seconds = max(0, int(get_settings().payment_status_poll_seconds or 0))
+        if seconds <= 0:
+            return
+        await asyncio.sleep(seconds)
+        try:
+            service = CheckoutService(
+                InventoryService(get_inventory_repo()),
+                get_order_repo(),
+                checkout_sessions=get_checkout_session_repo(),
+                order_statuses=get_order_status_repo(),
+                settings_repo=get_setting_repo(),
+                audit_repo=get_audit_log_repo(),
+                app_settings=get_settings(),
+            )
+            updated = service.reconcile_pending_sessions()
+            if updated:
+                log.info("klap reconcile updated %s checkout session(s)", updated)
+        except Exception:
+            log.exception("klap reconcile failed")

@@ -12,6 +12,7 @@ from app.services.email_templates import (
     render_order_received,
     render_payment_confirmed,
     render_payment_rejected,
+    render_status_changed,
 )
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,9 @@ class EmailService:
     def enabled(self) -> bool:
         return bool(self._settings.smtp_host and self._settings.smtp_from_email)
 
+    def _public_url(self) -> str:
+        return self._settings.email_public_base_url or self._settings.storefront_base_url
+
     def send_order_received(self, order: Order) -> bool:
         subject, text, html = render_order_received(
             customer_name=order.customer_name,
@@ -37,7 +41,7 @@ class EmailService:
             tax=order.tax,
             total=order.total,
             status=order.status,
-            storefront_url=self._settings.storefront_base_url,
+            storefront_url=self._public_url(),
         )
         return self._send(to=order.customer_email, subject=subject, text=text, html=html)
 
@@ -46,7 +50,8 @@ class EmailService:
             customer_name=order.customer_name,
             reference=order.reference,
             total=order.total,
-            storefront_url=self._settings.storefront_base_url,
+            lines=list(order.lines or []),
+            storefront_url=self._public_url(),
         )
         return self._send(to=order.customer_email, subject=subject, text=text, html=html)
 
@@ -54,7 +59,19 @@ class EmailService:
         subject, text, html = render_payment_rejected(
             customer_name=order.customer_name,
             reference=order.reference,
-            storefront_url=self._settings.storefront_base_url,
+            storefront_url=self._public_url(),
+        )
+        return self._send(to=order.customer_email, subject=subject, text=text, html=html)
+
+    def send_status_changed(self, order: Order) -> bool:
+        code = order.status_code or order.status
+        subject, text, html = render_status_changed(
+            customer_name=order.customer_name,
+            reference=order.reference,
+            status=code,
+            total=order.total,
+            lines=list(order.lines or []),
+            storefront_url=self._public_url(),
         )
         return self._send(to=order.customer_email, subject=subject, text=text, html=html)
 
@@ -63,7 +80,7 @@ class EmailService:
         if not recipient:
             logger.warning("email skipped: empty recipient subject=%s", subject)
             return False
-        if not self.enabled:
+        if not self.enabled or recipient.lower().endswith("@example.com"):
             logger.info("email dry-run to=%s subject=%s", recipient, subject)
             return False
 

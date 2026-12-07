@@ -5,6 +5,7 @@ from app.db.models import (
     AuditLogModel,
     CategoryModel,
     CheckoutSessionModel,
+    OrderLineModel,
     OrderModel,
     OrderStatusModel,
     CommuneModel,
@@ -754,6 +755,8 @@ def order_status_to_entity(row: OrderStatusModel) -> OrderStatus:
         color_tip=getattr(row, "color_tip", None) or "info",
         sort_order=row.sort_order,
         is_terminal=bool(row.is_terminal),
+        is_open=bool(getattr(row, "is_open", False)),
+        allows_manual=bool(getattr(row, "allows_manual", False)),
         active=bool(row.active),
     )
 
@@ -767,11 +770,52 @@ def order_status_to_model(entity: OrderStatus) -> OrderStatusModel:
                 "color_tip": entity.color_tip or "info",
                 "sort_order": entity.sort_order,
                 "is_terminal": entity.is_terminal,
+                "is_open": entity.is_open,
+                "allows_manual": entity.allows_manual,
                 "active": entity.active,
             },
             entity.id,
         )
     )
+
+
+def order_line_models(lines: list[dict]) -> list[OrderLineModel]:
+    """Build normalized line rows. The order_id is filled by the relationship."""
+    models: list[OrderLineModel] = []
+    for line in lines or []:
+        qty = int(line.get("qty") or line.get("quantity") or 1)
+        unit = int(line.get("unit_price") or 0)
+        inventory = line.get("inventory_id")
+        models.append(
+            OrderLineModel(
+                product_id=int(line.get("product_id") or 0),
+                variant_id=str(line.get("variant_id") or ""),
+                name=str(line.get("name") or ""),
+                qty=qty,
+                unit_price=unit,
+                line_total=int(line.get("line_total") or unit * qty),
+                inventory_id=int(inventory) if inventory else None,
+            )
+        )
+    return models
+
+
+def _lines_from_order_row(row: OrderModel) -> list[dict]:
+    stored = list(getattr(row, "line_rows", None) or [])
+    if stored:
+        return [
+            {
+                "product_id": line.product_id,
+                "variant_id": line.variant_id,
+                "name": line.name,
+                "qty": line.qty,
+                "unit_price": line.unit_price,
+                "line_total": line.line_total,
+                "inventory_id": line.inventory_id,
+            }
+            for line in stored
+        ]
+    return []
 
 
 def order_to_entity(row: OrderModel, status_row=None) -> Order:
@@ -795,7 +839,7 @@ def order_to_entity(row: OrderModel, status_row=None) -> Order:
         customer_email=row.customer_email,
         total=row.total,
         status=status_code,
-        lines=list(row.lines or []),
+        lines=_lines_from_order_row(row),
         customer_phone=row.customer_phone,
         address_id=int(row.address_id or 0),
         address_snapshot=dict(row.address_snapshot or {}),
@@ -826,7 +870,6 @@ def order_to_model(entity: Order) -> OrderModel:
                 "customer_phone": entity.customer_phone,
                 "address_id": int(entity.address_id or 0),
                 "address_snapshot": dict(entity.address_snapshot or {}),
-                "lines": list(entity.lines or []),
                 "subtotal": entity.subtotal,
                 "shipping": entity.shipping,
                 "tax": entity.tax,
@@ -893,7 +936,7 @@ def checkout_session_to_model(entity: CheckoutSession) -> CheckoutSessionModel:
                 "redirect_url": entity.redirect_url,
                 "provider_payload": dict(entity.provider_payload or {}),
                 "reservations": list(entity.reservations or []),
-                "order_id": int(entity.order_id or 0),
+                "order_id": int(entity.order_id) or None,
                 "active": entity.active,
             },
             entity.id,

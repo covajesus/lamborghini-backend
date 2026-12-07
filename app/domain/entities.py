@@ -302,6 +302,8 @@ class OrderStatus:
     color_tip: str = "info"
     sort_order: int = 0
     is_terminal: bool = False
+    is_open: bool = False
+    allows_manual: bool = False
     active: bool = True
 
 

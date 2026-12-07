@@ -36,5 +36,6 @@ def test_payment_templates_render() -> None:
         reference="LB-1",
         storefront_url="https://lamborghinichile.cl",
     )
-    assert "Pago recibido" in paid_html
+    assert "Tu pago ha sido confirmado" in paid_html
+    assert "logo-lamborghini.svg" in paid_html
     assert "no se concretó" in rejected_html

@@ -186,6 +186,36 @@ class InventoryService:
         next_reserved = max(0, int(current.reserved or 0) - amount)
         return self._repository.update(item_id, reserved=next_reserved)
 
+    def restock_product(
+        self,
+        product_id: int,
+        quantity: int,
+        *,
+        inventory_id: int | None = None,
+    ) -> InventoryItem:
+        """
+        Put returned units back on hand without changing average cost.
+
+        @param product_id: Catalog product id
+        @param quantity: Units to add
+        @param inventory_id: Preferred inventory row when the sale recorded one
+        @return: Updated inventory item
+        """
+        amount = int(quantity)
+        if amount <= 0:
+            raise ValueError("Quantity must be positive")
+        current = self._repository.get_by_id(int(inventory_id)) if inventory_id else None
+        if current is None or int(current.product_id) != int(product_id):
+            candidates = [
+                item
+                for item in self._repository.list()
+                if int(item.product_id) == int(product_id) and getattr(item, "active", True)
+            ]
+            if not candidates:
+                raise LookupError(f"No inventory for product {product_id}")
+            current = candidates[0]
+        return self._repository.update(current.id, quantity=int(current.quantity) + amount)
+
     def commit_reservation(self, item_id: int, quantity: int) -> InventoryItem:
         """
         Convert reserved units into sold stock (paid checkout).

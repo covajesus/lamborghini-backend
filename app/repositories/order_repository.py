@@ -4,7 +4,7 @@ from dataclasses import fields, replace
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.mappers import order_to_entity, order_to_model
+from app.db.mappers import order_line_models, order_to_entity, order_to_model
 from app.db.models import OrderModel, OrderStatusModel
 from app.domain.entities import Order
 from app.domain.order_statuses import order_status_color_tip, order_status_label_es
@@ -180,6 +180,7 @@ class SqlOrderRepository:
                 active=item.active,
             )
             row = order_to_model(entity)
+            row.line_rows = order_line_models(entity.lines)
             session.add(row)
             session.commit()
             session.refresh(row)
@@ -190,11 +191,15 @@ class SqlOrderRepository:
             row = session.get(OrderModel, int(item_id))
             if not row:
                 raise KeyError(item_id)
+            line_changes = changes.pop("lines", None)
             for key, value in changes.items():
                 if value is None:
                     continue
-                if hasattr(row, key):
+                if hasattr(row, key) and key != "line_rows":
                     setattr(row, key, value)
+            if line_changes is not None:
+                row.line_rows.clear()
+                row.line_rows.extend(order_line_models(line_changes))
             session.commit()
             session.refresh(row)
             return order_to_entity(row, self._status_for(session, row))

@@ -1,84 +1,88 @@
-# Backend — Lamborghini Colección API
+<p align="center">
+  <img src="../frontend/public/logo-lamborghini.svg" alt="Lamborghini Colección" width="220" />
+</p>
 
-FastAPI service with layered architecture (API → services → repositories → domain).
+<h1 align="center">Lamborghini Colección API</h1>
 
-## Database (local)
+<p align="center">
+  API de la tienda y del admin. FastAPI, MySQL InnoDB y correos desde
+  <strong>info@lamborghinichile.cl</strong>.
+</p>
 
-MySQL database `lb` as `root` without password:
+<p align="center">
+  <a href="https://api.lamborghinichile.cl/docs">Documentación</a>
+  ·
+  <a href="https://lamborghinichile.cl">Tienda</a>
+  ·
+  <a href="https://admin.lamborghinichile.cl">Admin</a>
+</p>
 
-```bash
-"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -e "CREATE DATABASE IF NOT EXISTS lb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+## Qué hace
+
+El servicio cubre catálogo, inventario, checkout con Klap y el ciclo del pedido. Cuando Klap confirma el pago, el cliente recibe un correo con el logo. Cada cambio de estado (En proceso, Confirmado, Enviado, Devuelto) también avisa por correo. Una devolución repone el inventario una sola vez.
+
+Los estados no están escritos en el código de la pantalla: salen de la tabla `order_statuses`.
+
+## Arquitectura
+
+```text
+app/api            rutas y dependencias
+app/services       casos de uso
+app/repositories   memoria y MySQL
+app/domain         entidades
+app/schemas        contratos HTTP
+app/db             modelos SQLAlchemy y mappers
 ```
 
-Connection (`.env`):
+## Pedidos en MySQL
 
-```env
-DATABASE_URL=mysql+pymysql://root@127.0.0.1:3306/lb
-PERSISTENCE=sql
-```
+Motor **InnoDB**, claves primarias enteras autonuméricas y claves foráneas.
 
-### Migrations
+| Tabla | Clave | Relación |
+| --- | --- | --- |
+| `orders` | `order_id` | Cabecera del pedido |
+| `order_statuses` | `order_status_id` | Catálogo de estados |
+| `order_lines` | `order_line_id` | Una fila por producto |
+| `checkout_sessions` | `checkout_session_id` | Pago pendiente, antes de existir el pedido |
 
-```bash
-cd backend
-.\.venv\Scripts\activate
-alembic upgrade head
-```
+`orders.order_status_id` apunta a `order_statuses`. `order_lines.order_id` y `checkout_sessions.order_id` apuntan a `orders`. Las líneas del pedido no viven en un JSON: cada producto es una fila.
 
-## Run
+| Código | Nombre | Se puede asignar a mano |
+| --- | --- | --- |
+| `pending` | Pendiente de pago | No |
+| `paid` | Pagado | No. El pago lo confirma Klap |
+| `simulated` | Pago simulado | No |
+| `processing` | En proceso | Sí |
+| `confirmed` | Confirmado | Sí |
+| `shipped` | Enviado | Sí |
+| `returned` | Devuelto | Sí. Devuelve stock |
+| `rejected` | Rechazado | No |
+
+## Arranque local
 
 ```bash
 cd backend
 python -m venv .venv
-.\.venv\Scripts\activate
+.venv\Scripts\activate
 pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload --port 7776
 ```
 
-## Ubuntu production (`lb` systemd + MySQL)
-
-Production path example: `/var/www/api.lamborghinichile.cl/public_html`
-
-### MySQL (fix Ubuntu error 1698)
-
-On Ubuntu, `root@localhost` uses socket auth, so PyMySQL cannot connect as `root`.
-Create a dedicated user (run with `sudo mysql`):
+La base local es MySQL `lb`, `utf8mb4`. La URL va en `.env` (`DATABASE_URL`, `PERSISTENCE=sql`). Ese archivo no se sube a git.
 
 ```bash
-sudo mysql -e "
-CREATE DATABASE IF NOT EXISTS lb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'lb'@'localhost' IDENTIFIED BY 'CHANGE_ME_STRONG_PASSWORD';
-GRANT ALL PRIVILEGES ON lb.* TO 'lb'@'localhost';
-FLUSH PRIVILEGES;
-"
+alembic upgrade head
+pytest
 ```
 
-In `.env`:
+Las pruebas usan memoria, no la base real.
 
-```env
-DATABASE_URL=mysql+pymysql://lb:CHANGE_ME_STRONG_PASSWORD@127.0.0.1:3306/lb
-PERSISTENCE=sql
-DEBUG=false
-```
+Documentación local: http://127.0.0.1:7776/docs
 
-Then migrate:
+## Producción
 
-```bash
-cd /var/www/api.lamborghinichile.cl/public_html
-.venv/bin/alembic upgrade head
-```
-
-### systemd service (`lb`)
-
-```bash
-cd /var/www/api.lamborghinichile.cl/public_html
-sudo bash deploy/install-lb-service.sh
-# or explicitly:
-# sudo bash deploy/install-lb-service.sh /var/www/api.lamborghinichile.cl/public_html
-```
-
-Runs: `uvicorn app.main:app --host 0.0.0.0 --port 7776`
+Servicio systemd `lb` en `/var/www/api.lamborghinichile.cl/public_html`.
 
 ```bash
 sudo systemctl status lb
@@ -86,40 +90,6 @@ sudo systemctl restart lb
 sudo journalctl -u lb -f
 ```
 
-Docs locally: `http://127.0.0.1:7776/docs`
+API pública: https://api.lamborghinichile.cl/docs
 
-### Reverse proxy (public HTTPS)
-
-`https://api.lamborghinichile.cl/docs` only works if Apache/Nginx proxies to `127.0.0.1:7776`.
-Sample configs: `deploy/apache-api.lamborghinichile.cl.conf` and `deploy/nginx-api.lamborghinichile.cl.conf`.
-
-Detect web server:
-
-```bash
-sudo ss -tlnp | grep -E ':80|:443'
-```
-
-Apache quick path:
-
-```bash
-sudo a2enmod proxy proxy_http headers rewrite ssl
-# Prefer editing the existing vhost for api.lamborghinichile.cl and add:
-#   ProxyPreserveHost On
-#   RequestHeader set X-Forwarded-Proto "https"
-#   ProxyPass / http://127.0.0.1:7776/
-#   ProxyPassReverse / http://127.0.0.1:7776/
-sudo apache2ctl configtest && sudo systemctl reload apache2
-```
-
-## Tests
-
-```bash
-pytest
-```
-
-Tests force `PERSISTENCE=memory` via `tests/conftest.py`.
-
-## Default admin
-
-- Email: `admin@example.com`
-- Password: `Admin123!`
+El `.env` del servidor es propio. No se copia el `.env` de Windows. Ahí viven la base, la clave de Klap y el SMTP de Google Workspace (`smtp.gmail.com`, puerto 587, cuenta `info@lamborghinichile.cl`).
