@@ -8,6 +8,13 @@ from app.services.order_receipt_service import receipt_file
 router = APIRouter(prefix="/storefront", tags=["storefront"])
 
 
+def _address_line(snapshot: dict) -> str:
+    if not isinstance(snapshot, dict):
+        return ""
+    parts = [snapshot.get("street"), snapshot.get("commune_name"), snapshot.get("region_name")]
+    return ", ".join(str(part).strip() for part in parts if str(part or "").strip())
+
+
 def _line_read(line: dict) -> StorefrontOrderLineRead:
     qty = int(line.get("qty") or 0)
     unit_price = int(line.get("unit_price") or 0)
@@ -38,6 +45,12 @@ def list_storefront_orders(
             StorefrontOrderRead(
                 reference=item.reference,
                 created_at=item.created_at,
+                customer_name=item.customer_name or "",
+                customer_phone=item.customer_phone or "",
+                address_line=_address_line(item.address_snapshot),
+                subtotal=int(item.subtotal or 0),
+                shipping=int(item.shipping or 0),
+                tax=int(item.tax or 0),
                 total=int(item.total or 0),
                 status=code,
                 status_name=item.status_name or code,

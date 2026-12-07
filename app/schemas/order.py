@@ -35,6 +35,12 @@ class StorefrontOrderRead(BaseModel):
 
     reference: str
     created_at: str
+    customer_name: str = ""
+    customer_phone: str = ""
+    address_line: str = ""
+    subtotal: int = 0
+    shipping: int = 0
+    tax: int = 0
     total: int
     status: str
     status_name: str = ""
