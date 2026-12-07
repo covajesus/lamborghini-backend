@@ -96,12 +96,9 @@ def render_order_received(
     """
     subject = f"Pedido recibido · {reference}"
     name = escape(customer_name or "Cliente")
-    status_label = {
-        "simulated": "Registrado (pago simulado)",
-        "pending": "Pendiente de pago",
-        "paid": "Pagado",
-        "rejected": "Pago rechazado",
-    }.get(status, status)
+    from app.domain.order_statuses import order_status_label_es
+
+    status_label = order_status_label_es(status, fallback=status)
     body = f"""
       <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.18em;text-transform:uppercase;color:#c8a96b;">Confirmación</p>
       <h1 style="margin:0 0 16px;font-size:26px;line-height:1.2;font-weight:700;">Hola {name}</h1>

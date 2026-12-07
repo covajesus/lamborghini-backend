@@ -751,6 +751,7 @@ def order_status_to_entity(row: OrderStatusModel) -> OrderStatus:
         id=row.id,
         code=row.code,
         name=row.name,
+        color_tip=getattr(row, "color_tip", None) or "info",
         sort_order=row.sort_order,
         is_terminal=bool(row.is_terminal),
         active=bool(row.active),
@@ -763,6 +764,7 @@ def order_status_to_model(entity: OrderStatus) -> OrderStatusModel:
             {
                 "code": entity.code,
                 "name": entity.name,
+                "color_tip": entity.color_tip or "info",
                 "sort_order": entity.sort_order,
                 "is_terminal": entity.is_terminal,
                 "active": entity.active,
@@ -772,8 +774,19 @@ def order_status_to_model(entity: OrderStatus) -> OrderStatusModel:
     )
 
 
-def order_to_entity(row: OrderModel) -> Order:
-    status_code = row.status or ""
+def order_to_entity(row: OrderModel, status_row=None) -> Order:
+    from app.domain.order_statuses import order_status_color_tip, order_status_label_es
+
+    status_code = (status_row.code if status_row is not None else None) or row.status or ""
+    status_name = (
+        (status_row.name if status_row is not None else "")
+        or order_status_label_es(status_code)
+    )
+    status_id = status_row.id if status_row is not None else row.status_id
+    color_tip = (
+        (getattr(status_row, "color_tip", None) if status_row is not None else None)
+        or order_status_color_tip(status_code)
+    )
     return Order(
         id=row.id,
         reference=row.reference,
@@ -789,9 +802,10 @@ def order_to_entity(row: OrderModel) -> Order:
         subtotal=row.subtotal,
         shipping=row.shipping,
         tax=row.tax,
-        status_id=row.status_id,
+        status_id=status_id,
         status_code=status_code,
-        status_name="",
+        status_name=status_name,
+        status_color_tip=color_tip,
         payment_method=row.payment_method,
         payment_provider=row.payment_provider,
         external_order_id=row.external_order_id,

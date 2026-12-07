@@ -299,6 +299,7 @@ class OrderStatus:
     code: str
     name: str
     id: int | None = None
+    color_tip: str = "info"
     sort_order: int = 0
     is_terminal: bool = False
     active: bool = True
@@ -325,6 +326,7 @@ class Order:
     status_id: int | None = None
     status_code: str = ""
     status_name: str = ""
+    status_color_tip: str = "info"
     payment_method: str = "simulated"
     payment_provider: str = ""
     external_order_id: str = ""

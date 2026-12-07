@@ -9,10 +9,34 @@ from app.db.models import OrderStatusModel
 from app.domain.entities import OrderStatus
 
 DEFAULT_ORDER_STATUSES: list[OrderStatus] = [
-    OrderStatus(code="pending", name="Pendiente de pago", sort_order=10, is_terminal=False),
-    OrderStatus(code="paid", name="Pagado", sort_order=20, is_terminal=True),
-    OrderStatus(code="rejected", name="Rechazado", sort_order=30, is_terminal=True),
-    OrderStatus(code="simulated", name="Pago simulado", sort_order=40, is_terminal=True),
+    OrderStatus(
+        code="pending",
+        name="Pendiente de pago",
+        color_tip="warning",
+        sort_order=10,
+        is_terminal=False,
+    ),
+    OrderStatus(
+        code="paid",
+        name="Pagado",
+        color_tip="success",
+        sort_order=20,
+        is_terminal=True,
+    ),
+    OrderStatus(
+        code="rejected",
+        name="Rechazado",
+        color_tip="danger",
+        sort_order=30,
+        is_terminal=True,
+    ),
+    OrderStatus(
+        code="simulated",
+        name="Pago simulado",
+        color_tip="info",
+        sort_order=40,
+        is_terminal=True,
+    ),
 ]
 
 

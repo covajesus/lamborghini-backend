@@ -270,6 +270,7 @@ class OrderStatusModel(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(40), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120))
+    color_tip: Mapped[str] = mapped_column(String(20), default="info")
     sort_order: Mapped[int] = mapped_column(Integer, default=0, index=True)
     is_terminal: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
