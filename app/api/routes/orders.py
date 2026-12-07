@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from app.api.deps import get_current_admin, get_inventory_repo, get_order_repo, get_order_status_repo
 from app.domain.entities import AdminUser
@@ -6,6 +6,7 @@ from app.schemas.order import OrderRead, OrderStatusRead, OrderStatusUpdate
 from app.services.email_service import EmailService
 from app.services.inventory_service import InventoryService
 from app.services.order_fulfillment_service import OrderFulfillmentService
+from app.services.order_receipt_service import save_order_receipt
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -67,6 +68,23 @@ def return_order(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return OrderRead.model_validate(item, from_attributes=True)
+
+
+@router.post("/{order_id}/receipt", response_model=OrderRead)
+async def upload_order_receipt(
+    order_id: int,
+    file: UploadFile = File(...),
+    repo=Depends(get_order_repo),
+    _: AdminUser = Depends(get_current_admin),
+) -> OrderRead:
+    content = await file.read()
+    try:
+        item = save_order_receipt(repo, order_id, file.filename or "", content)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return OrderRead.model_validate(item, from_attributes=True)
 
 

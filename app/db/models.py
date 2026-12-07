@@ -326,6 +326,7 @@ class OrderModel(Base):
     external_order_id: Mapped[str] = mapped_column(String(120), default="", index=True)
     redirect_url: Mapped[str] = mapped_column(String(500), default="")
     provider_payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    receipt_filename: Mapped[str] = mapped_column(String(180), default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 

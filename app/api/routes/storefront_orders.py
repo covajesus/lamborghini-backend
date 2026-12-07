@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 
 from app.api.deps import get_order_repo
 from app.schemas.order import StorefrontOrderLineRead, StorefrontOrderRead
+from app.services.order_receipt_service import receipt_file
 
 router = APIRouter(prefix="/storefront", tags=["storefront"])
 
@@ -39,7 +41,33 @@ def list_storefront_orders(
                 total=int(item.total or 0),
                 status=code,
                 status_name=item.status_name or code,
+                status_color_tip=item.status_color_tip or "info",
+                has_receipt=bool(item.has_receipt),
                 lines=[_line_read(line) for line in (item.lines or []) if isinstance(line, dict)],
             )
         )
     return rows
+
+
+@router.get("/orders/{reference}/receipt")
+def download_storefront_receipt(
+    reference: str,
+    email: str = Query(..., min_length=3, max_length=160),
+    repo=Depends(get_order_repo),
+) -> FileResponse:
+    """
+    Download the boleta uploaded by the admin for this customer order.
+
+    @param reference: Order reference
+    @param email: Storefront session email
+    @return: Receipt file
+    """
+    item = repo.get_by_reference(reference)
+    if not item or not item.active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Receipt not found")
+    if item.customer_email.strip().lower() != email.strip().lower():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Receipt not found")
+    path = receipt_file(item)
+    if path is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Receipt not found")
+    return FileResponse(path, filename=f"boleta-{item.reference}{path.suffix}")

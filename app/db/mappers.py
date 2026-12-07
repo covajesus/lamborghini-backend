@@ -855,6 +855,7 @@ def order_to_entity(row: OrderModel, status_row=None) -> Order:
         external_order_id=row.external_order_id,
         redirect_url=row.redirect_url,
         provider_payload=dict(row.provider_payload or {}),
+        receipt_filename=str(getattr(row, "receipt_filename", "") or ""),
         active=row.active,
     )
 
@@ -881,6 +882,7 @@ def order_to_model(entity: Order) -> OrderModel:
                 "external_order_id": entity.external_order_id,
                 "redirect_url": entity.redirect_url,
                 "provider_payload": dict(entity.provider_payload or {}),
+                "receipt_filename": entity.receipt_filename or "",
                 "active": entity.active,
             },
             entity.id,

@@ -334,7 +334,12 @@ class Order:
     external_order_id: str = ""
     redirect_url: str = ""
     provider_payload: dict = field(default_factory=dict)
+    receipt_filename: str = ""
     active: bool = True
+
+    @property
+    def has_receipt(self) -> bool:
+        return bool(self.receipt_filename)
 
 
 @dataclass(slots=True)

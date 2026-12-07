@@ -38,6 +38,8 @@ class StorefrontOrderRead(BaseModel):
     total: int
     status: str
     status_name: str = ""
+    status_color_tip: str = "info"
+    has_receipt: bool = False
     lines: list[StorefrontOrderLineRead] = Field(default_factory=list)
 
 
@@ -67,4 +69,5 @@ class OrderRead(BaseModel):
     external_order_id: str = ""
     redirect_url: str = ""
     provider_payload: dict = Field(default_factory=dict)
+    has_receipt: bool = False
     active: bool = True
