@@ -1,7 +1,7 @@
 from copy import deepcopy
 from dataclasses import fields, replace
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.mappers import order_line_models, order_to_entity, order_to_model
@@ -39,6 +39,18 @@ class InMemoryOrderRepository:
         rows = list(self._items.values())
         if active_only:
             rows = [row for row in rows if row.active]
+        rows.sort(key=lambda row: row.created_at, reverse=True)
+        return [_with_status_label(deepcopy(row)) for row in rows]
+
+    def list_by_email(self, email: str) -> "list[Order]":
+        normalized = (email or "").strip().lower()
+        if not normalized:
+            return []
+        rows = [
+            row
+            for row in self._items.values()
+            if (row.customer_email or "").strip().lower() == normalized and row.active
+        ]
         rows.sort(key=lambda row: row.created_at, reverse=True)
         return [_with_status_label(deepcopy(row)) for row in rows]
 
@@ -132,6 +144,30 @@ class SqlOrderRepository:
             if not row:
                 return None
             return order_to_entity(row, self._status_for(session, row))
+
+    def list_by_email(self, email: str) -> "list[Order]":
+        normalized = (email or "").strip().lower()
+        if not normalized:
+            return []
+        with self._session_factory() as session:
+            stmt = (
+                select(OrderModel)
+                .where(func.lower(OrderModel.customer_email) == normalized)
+                .where(OrderModel.active.is_(True))
+                .order_by(OrderModel.created_at.desc())
+            )
+            rows = list(session.scalars(stmt).all())
+            status_by_id = self._status_map(session)
+            result: list[Order] = []
+            for row in rows:
+                status_row = status_by_id.get(int(row.status_id)) if row.status_id else None
+                if status_row is None and row.status:
+                    status_row = next(
+                        (item for item in status_by_id.values() if item.code == row.status),
+                        None,
+                    )
+                result.append(order_to_entity(row, status_row))
+            return result
 
     def get_by_reference(self, reference: str) -> Order | None:
         with self._session_factory() as session:

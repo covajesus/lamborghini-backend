@@ -117,6 +117,17 @@ def test_checkout_creates_order_when_gateway_off() -> None:
     assert orders.status_code == 200
     assert any(row["reference"] == body["reference"] for row in orders.json())
 
+    mine = client.get("/api/v1/storefront/orders", params={"email": "Ana@Example.com"})
+    assert mine.status_code == 200
+    match = next(row for row in mine.json() if row["reference"] == body["reference"])
+    assert match["status"] == "simulated"
+    assert match["lines"][0]["name"] == "Gorra"
+    assert "provider_payload" not in match
+
+    other = client.get("/api/v1/storefront/orders", params={"email": "otra@example.com"})
+    assert other.status_code == 200
+    assert other.json() == []
+
 
 def test_checkout_with_gateway_does_not_create_order() -> None:
     client = build_client(gateway_on=True)

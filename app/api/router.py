@@ -15,6 +15,7 @@ from app.api.routes import (
     reviews,
     roles,
     slides,
+    storefront_orders,
     storefront_settings,
     uploads,
 )
@@ -34,6 +35,7 @@ api_router.include_router(faqs.router)
 api_router.include_router(reviews.router)
 api_router.include_router(uploads.router)
 api_router.include_router(storefront_settings.router)
+api_router.include_router(storefront_orders.router)
 api_router.include_router(locations.router)
 api_router.include_router(checkout.router)
 api_router.include_router(orders.router)

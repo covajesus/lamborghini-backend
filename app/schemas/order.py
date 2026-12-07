@@ -21,6 +21,26 @@ class OrderStatusRead(BaseModel):
     active: bool = True
 
 
+class StorefrontOrderLineRead(BaseModel):
+    """One line shown to the customer on their orders page."""
+
+    name: str = ""
+    qty: int = 0
+    unit_price: int = 0
+    line_total: int = 0
+
+
+class StorefrontOrderRead(BaseModel):
+    """Customer-facing order. Omits gateway secrets."""
+
+    reference: str
+    created_at: str
+    total: int
+    status: str
+    status_name: str = ""
+    lines: list[StorefrontOrderLineRead] = Field(default_factory=list)
+
+
 class OrderRead(BaseModel):
     """Admin / API order representation."""
 
