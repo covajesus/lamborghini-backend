@@ -258,42 +258,107 @@ async def exchange_code_and_connect(
             long_data.get("access_token") if isinstance(long_data, dict) else None
         ) or user_token
 
-    pages = await _graph_get(
-        "/me/accounts",
-        long_token,
-        {"fields": "id,name,access_token,instagram_business_account{id,username}"},
-    )
-    page_list = pages.get("data") or []
+    page_fields = "id,name,access_token,instagram_business_account{id,username}"
+    page_list = await _list_facebook_pages(long_token, fields=page_fields)
     chosen = next((page for page in page_list if page.get("instagram_business_account")), None)
     if not chosen and page_list:
         chosen = page_list[0]
-    if not chosen:
-        raise InstagramError(
-            "No se encontró una Facebook Page. Vincula Instagram Business a una Page."
-        )
 
-    ig = chosen.get("instagram_business_account") or {}
-    if not ig.get("id"):
-        raise InstagramError(
-            "La Page no tiene Instagram Business Account vinculado.",
-            details=chosen,
-        )
+    if chosen:
+        ig = chosen.get("instagram_business_account") or {}
+        if not ig.get("id"):
+            raise InstagramError(
+                "Tu Facebook Page no tiene Instagram profesional vinculado. "
+                "En Meta Business Suite → Configuración → Cuentas de Instagram, "
+                "vincula la cuenta a esa Page y vuelve a conectar.",
+                details=chosen,
+            )
+        conn = {
+            "page_id": chosen.get("id"),
+            "page_name": chosen.get("name"),
+            "page_access_token": chosen.get("access_token"),
+            "user_access_token": long_token,
+            "ig_user_id": ig.get("id"),
+            "ig_username": ig.get("username"),
+            "connected_at": _now_iso(),
+            "auth_mode": "facebook_page",
+        }
+        save_connection(conn)
+        try:
+            await subscribe_page_webhooks(conn)
+        except InstagramError as exc:
+            logger.warning("webhook subscribe after connect failed: %s", exc)
+        return conn
 
-    conn = {
-        "page_id": chosen.get("id"),
-        "page_name": chosen.get("name"),
-        "page_access_token": chosen.get("access_token"),
-        "user_access_token": long_token,
-        "ig_user_id": ig.get("id"),
-        "ig_username": ig.get("username"),
-        "connected_at": _now_iso(),
-    }
-    save_connection(conn)
+    ig_direct = await _instagram_user_from_token(long_token, cfg)
+    if ig_direct:
+        conn = {
+            "page_id": "",
+            "page_name": "",
+            "page_access_token": long_token,
+            "user_access_token": long_token,
+            "ig_user_id": ig_direct.get("user_id") or ig_direct.get("id"),
+            "ig_username": ig_direct.get("username"),
+            "connected_at": _now_iso(),
+            "auth_mode": "instagram_login",
+        }
+        save_connection(conn)
+        return conn
+
+    raise InstagramError(
+        "No se encontró una Facebook Page con Instagram. "
+        "1) Crea o usa una Facebook Page. "
+        "2) Pasa Instagram a cuenta profesional. "
+        "3) Vincúlala a la Page en Meta Business Suite. "
+        "4) En la configuración de login de Meta, agrega esa Page como activo. "
+        "5) Inicia sesión con un Facebook que sea administrador de la Page."
+    )
+
+
+async def _list_facebook_pages(token: str, *, fields: str) -> list[dict[str, Any]]:
+    """Collect Pages from /me/accounts (and nested me.accounts if needed)."""
+    collected: list[dict[str, Any]] = []
     try:
-        await subscribe_page_webhooks(conn)
+        pages = await _graph_get("/me/accounts", token, {"fields": fields, "limit": 100})
+        collected.extend(pages.get("data") or [])
     except InstagramError as exc:
-        logger.warning("webhook subscribe after connect failed: %s", exc)
-    return conn
+        logger.warning("me/accounts failed: %s", exc)
+
+    if collected:
+        return collected
+
+    try:
+        me = await _graph_get("/me", token, {"fields": f"id,name,accounts{{{fields}}}"})
+        nested = ((me.get("accounts") or {}).get("data")) or []
+        collected.extend(nested)
+    except InstagramError as exc:
+        logger.warning("me?fields=accounts failed: %s", exc)
+    return collected
+
+
+async def _instagram_user_from_token(token: str, settings: Settings) -> dict[str, Any] | None:
+    """
+    Fallback when Login for Business returns an Instagram-scoped token without Pages.
+    """
+    version = (settings.graph_api_version or "v21.0").strip() or "v21.0"
+    url = f"https://graph.instagram.com/{version}/me"
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            response = await client.get(
+                url,
+                params={
+                    "fields": "user_id,username,name,account_type",
+                    "access_token": token,
+                },
+            )
+        data = response.json() if response.content else {}
+        if response.status_code >= 400 or not isinstance(data, dict) or data.get("error"):
+            return None
+        if data.get("user_id") or data.get("id") or data.get("username"):
+            return data
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("instagram me fallback failed: %s", exc)
+    return None
 
 
 async def subscribe_page_webhooks(conn: dict[str, Any] | None = None) -> dict[str, Any]:
