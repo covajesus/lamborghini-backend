@@ -17,7 +17,6 @@ from app.core.config import Settings, get_settings
 logger = logging.getLogger(__name__)
 
 SCOPES = [
-    "pages_show_list",
     "pages_read_engagement",
     "pages_read_user_content",
     "pages_manage_posts",
@@ -48,6 +47,7 @@ SETTING_PAGE_ID = "meta_facebook_page_id"
 SETTING_IG_USER_ID = "meta_instagram_user_id"
 DEFAULT_IG_USER_ID = "17841466083721856"
 DEFAULT_IG_USERNAME = "lamborghinichile"
+DEFAULT_PAGE_ID = "1525110467347200"
 
 
 class InstagramConfigError(Exception):
@@ -105,7 +105,11 @@ def resolve_meta_credentials(settings_repo=None, settings: Settings | None = Non
         "app_secret": (stored.get(SETTING_APP_SECRET) or cfg.meta_app_secret or "").strip(),
         "config_id": (stored.get(SETTING_CONFIG_ID) or cfg.meta_instagram_config_id or "").strip(),
         "verify_token": (stored.get(SETTING_VERIFY_TOKEN) or cfg.meta_webhook_verify_token or "").strip(),
-        "page_id": (stored.get(SETTING_PAGE_ID) or getattr(cfg, "meta_facebook_page_id", "") or "").strip(),
+        "page_id": (
+            stored.get(SETTING_PAGE_ID)
+            or getattr(cfg, "meta_facebook_page_id", "")
+            or DEFAULT_PAGE_ID
+        ).strip(),
         "ig_user_id": (stored.get(SETTING_IG_USER_ID) or DEFAULT_IG_USER_ID).strip(),
         "redirect_uri": (cfg.meta_redirect_uri or "").strip(),
         "admin_redirect": (cfg.meta_admin_redirect or "").strip(),
@@ -265,20 +269,22 @@ async def exchange_code_and_connect(
             long_data.get("access_token") if isinstance(long_data, dict) else None
         ) or user_token
 
+    preferred_page = (creds.get("page_id") or DEFAULT_PAGE_ID).strip()
+    preferred_ig = (creds.get("ig_user_id") or DEFAULT_IG_USER_ID).strip()
     conn = await _resolve_connection_from_token(
         long_token,
         app_id=creds["app_id"],
         app_secret=creds["app_secret"],
-        preferred_page_id=creds.get("page_id") or "",
+        preferred_page_id=preferred_page,
+        preferred_ig_user_id=preferred_ig,
         settings=cfg,
     )
     if not conn:
         raise InstagramError(
             "Meta no entregó la Page en este login. "
-            "En developers.facebook.com → tu app → configuración de login "
-            f"{creds.get('config_id') or ''} agrega la Facebook Page y @lamborghinichile como activos, "
-            "guarda, y al conectar en el popup marca esa Page. "
-            "También puedes guardar el Page ID en CRM → Instagram y volver a conectar."
+            "En CRM → Instagram guarda el Page ID, luego usa "
+            "«Conectar con token de Page» (Graph API Explorer → User/Page token EAA…). "
+            f"Config login: {creds.get('config_id') or ''}."
         )
     save_connection(conn)
     if conn.get("page_id") and conn.get("page_access_token"):
@@ -289,128 +295,159 @@ async def exchange_code_and_connect(
     return conn
 
 
+def _connection_payload(
+    *,
+    page_id: str,
+    page_name: str,
+    page_access_token: str,
+    user_access_token: str,
+    ig_user_id: str,
+    ig_username: str,
+    auth_mode: str,
+) -> dict[str, Any]:
+    return {
+        "page_id": page_id or "",
+        "page_name": page_name or "",
+        "page_access_token": page_access_token or user_access_token,
+        "user_access_token": user_access_token,
+        "ig_user_id": ig_user_id or DEFAULT_IG_USER_ID,
+        "ig_username": (ig_username or DEFAULT_IG_USERNAME).lstrip("@"),
+        "connected_at": _now_iso(),
+        "auth_mode": auth_mode,
+    }
+
+
 async def _resolve_connection_from_token(
     long_token: str,
     *,
     app_id: str,
     app_secret: str,
     preferred_page_id: str = "",
+    preferred_ig_user_id: str = "",
     settings: Settings,
 ) -> dict[str, Any] | None:
     """Find Page+IG from classic pages, Business assets, or Login-for-Business grants."""
     page_fields = "id,name,access_token,instagram_business_account{id,username}"
+    preferred = (preferred_page_id or DEFAULT_PAGE_ID).strip()
+    fallback_ig = (preferred_ig_user_id or DEFAULT_IG_USER_ID).strip()
 
-    preferred = (preferred_page_id or "").strip()
     if preferred:
         try:
             page = await _graph_get(f"/{preferred}", long_token, {"fields": page_fields})
             ig = page.get("instagram_business_account") or {}
-            if page.get("id") and ig.get("id"):
-                return {
-                    "page_id": page.get("id"),
-                    "page_name": page.get("name"),
-                    "page_access_token": page.get("access_token") or long_token,
-                    "user_access_token": long_token,
-                    "ig_user_id": ig.get("id"),
-                    "ig_username": ig.get("username"),
-                    "connected_at": _now_iso(),
-                    "auth_mode": "preferred_page",
-                }
             if page.get("id"):
-                # Page token works but IG edge missing — use known business IG id.
-                return {
-                    "page_id": page.get("id"),
-                    "page_name": page.get("name"),
-                    "page_access_token": page.get("access_token") or long_token,
-                    "user_access_token": long_token,
-                    "ig_user_id": DEFAULT_IG_USER_ID,
-                    "ig_username": DEFAULT_IG_USERNAME,
-                    "connected_at": _now_iso(),
-                    "auth_mode": "preferred_page_fallback_ig",
-                }
+                return _connection_payload(
+                    page_id=str(page.get("id")),
+                    page_name=str(page.get("name") or ""),
+                    page_access_token=str(page.get("access_token") or long_token),
+                    user_access_token=long_token,
+                    ig_user_id=str(ig.get("id") or fallback_ig),
+                    ig_username=str(ig.get("username") or DEFAULT_IG_USERNAME),
+                    auth_mode="preferred_page" if ig.get("id") else "preferred_page_fallback_ig",
+                )
         except InstagramError as exc:
             logger.warning("preferred page lookup failed: %s", exc)
 
     page_list = await _list_facebook_pages(long_token, fields=page_fields)
-    chosen = next((page for page in page_list if page.get("instagram_business_account")), None)
+    if preferred:
+        chosen = next((page for page in page_list if str(page.get("id")) == preferred), None)
+    else:
+        chosen = None
+    if not chosen:
+        chosen = next((page for page in page_list if page.get("instagram_business_account")), None)
     if not chosen and page_list:
         chosen = page_list[0]
 
-    if chosen and (chosen.get("instagram_business_account") or {}).get("id"):
+    if chosen and chosen.get("id"):
         ig = chosen.get("instagram_business_account") or {}
-        return {
-            "page_id": chosen.get("id"),
-            "page_name": chosen.get("name"),
-            "page_access_token": chosen.get("access_token"),
-            "user_access_token": long_token,
-            "ig_user_id": ig.get("id"),
-            "ig_username": ig.get("username"),
-            "connected_at": _now_iso(),
-            "auth_mode": "facebook_page",
-        }
+        return _connection_payload(
+            page_id=str(chosen.get("id")),
+            page_name=str(chosen.get("name") or ""),
+            page_access_token=str(chosen.get("access_token") or long_token),
+            user_access_token=long_token,
+            ig_user_id=str(ig.get("id") or fallback_ig),
+            ig_username=str(ig.get("username") or DEFAULT_IG_USERNAME),
+            auth_mode="facebook_page",
+        )
 
     business_ig = await _instagram_from_businesses(long_token)
     if business_ig:
         page = business_ig.get("page") or {}
-        return {
-            "page_id": page.get("id") or "",
-            "page_name": page.get("name") or "",
-            "page_access_token": page.get("access_token") or long_token,
-            "user_access_token": long_token,
-            "ig_user_id": business_ig.get("ig_user_id"),
-            "ig_username": business_ig.get("ig_username"),
-            "connected_at": _now_iso(),
-            "auth_mode": "business_instagram",
-        }
+        return _connection_payload(
+            page_id=str(page.get("id") or preferred),
+            page_name=str(page.get("name") or ""),
+            page_access_token=str(page.get("access_token") or long_token),
+            user_access_token=long_token,
+            ig_user_id=str(business_ig.get("ig_user_id") or fallback_ig),
+            ig_username=str(business_ig.get("ig_username") or DEFAULT_IG_USERNAME),
+            auth_mode="business_instagram",
+        )
 
     granted = await _assets_from_debug_token(long_token, app_id=app_id, app_secret=app_secret)
-    for page_id in granted.get("page_ids") or []:
+    granted_pages = list(granted.get("page_ids") or [])
+    if preferred and preferred not in granted_pages:
+        granted_pages.insert(0, preferred)
+
+    for page_id in granted_pages:
         try:
-            page = await _graph_get(
-                f"/{page_id}",
-                long_token,
-                {"fields": page_fields},
-            )
-        except InstagramError:
+            page = await _graph_get(f"/{page_id}", long_token, {"fields": page_fields})
+        except InstagramError as exc:
+            logger.warning("granted page %s lookup failed: %s", page_id, exc)
+            continue
+        if not page.get("id"):
             continue
         ig = page.get("instagram_business_account") or {}
-        if ig.get("id"):
-            return {
-                "page_id": page.get("id"),
-                "page_name": page.get("name"),
-                "page_access_token": page.get("access_token") or long_token,
-                "user_access_token": long_token,
-                "ig_user_id": ig.get("id"),
-                "ig_username": ig.get("username"),
-                "connected_at": _now_iso(),
-                "auth_mode": "granted_page",
-            }
+        return _connection_payload(
+            page_id=str(page.get("id")),
+            page_name=str(page.get("name") or ""),
+            page_access_token=str(page.get("access_token") or long_token),
+            user_access_token=long_token,
+            ig_user_id=str(ig.get("id") or fallback_ig),
+            ig_username=str(ig.get("username") or DEFAULT_IG_USERNAME),
+            auth_mode="granted_page",
+        )
 
     for ig_id in granted.get("instagram_ids") or []:
         username = await _instagram_username(ig_id, long_token)
-        return {
-            "page_id": "",
-            "page_name": "",
-            "page_access_token": long_token,
-            "user_access_token": long_token,
-            "ig_user_id": ig_id,
-            "ig_username": username,
-            "connected_at": _now_iso(),
-            "auth_mode": "granted_instagram",
-        }
+        return _connection_payload(
+            page_id=preferred,
+            page_name="",
+            page_access_token=long_token,
+            user_access_token=long_token,
+            ig_user_id=str(ig_id),
+            ig_username=username or DEFAULT_IG_USERNAME,
+            auth_mode="granted_instagram",
+        )
 
     ig_direct = await _instagram_user_from_token(long_token, settings)
     if ig_direct:
-        return {
-            "page_id": "",
-            "page_name": "",
-            "page_access_token": long_token,
-            "user_access_token": long_token,
-            "ig_user_id": ig_direct.get("user_id") or ig_direct.get("id"),
-            "ig_username": ig_direct.get("username"),
-            "connected_at": _now_iso(),
-            "auth_mode": "instagram_login",
-        }
+        return _connection_payload(
+            page_id=preferred,
+            page_name="",
+            page_access_token=long_token,
+            user_access_token=long_token,
+            ig_user_id=str(ig_direct.get("user_id") or ig_direct.get("id") or fallback_ig),
+            ig_username=str(ig_direct.get("username") or DEFAULT_IG_USERNAME),
+            auth_mode="instagram_login",
+        )
+
+    # Login-for-Business often grants assets in the dialog but Graph still
+    # omits /me/accounts. Persist known Page+IG with the user token so CRM can proceed.
+    if preferred and long_token:
+        logger.warning(
+            "forcing preferred page connection page_id=%s ig_user_id=%s",
+            preferred,
+            fallback_ig,
+        )
+        return _connection_payload(
+            page_id=preferred,
+            page_name="",
+            page_access_token=long_token,
+            user_access_token=long_token,
+            ig_user_id=fallback_ig,
+            ig_username=DEFAULT_IG_USERNAME,
+            auth_mode="preferred_page_forced",
+        )
     return None
 
 

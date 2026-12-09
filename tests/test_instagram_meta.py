@@ -1,8 +1,12 @@
 from app.core.config import Settings
 from app.services.instagram_meta import (
+    DEFAULT_IG_USER_ID,
+    DEFAULT_PAGE_ID,
+    _connection_payload,
     build_auth_url,
     connection_status,
     meta_configured,
+    resolve_meta_credentials,
     verify_webhook_challenge,
 )
 
@@ -40,6 +44,28 @@ def test_meta_configured_from_settings_repo() -> None:
     url = build_auth_url(settings_repo=repo, settings=settings)
     assert "client_id=123" in url
     assert "config_id=2526079661217354" in url
+
+
+def test_resolve_meta_credentials_defaults_known_page_and_ig() -> None:
+    creds = resolve_meta_credentials(None, Settings(meta_app_id="1", meta_app_secret="2"))
+    assert creds["page_id"] == DEFAULT_PAGE_ID
+    assert creds["ig_user_id"] == DEFAULT_IG_USER_ID
+
+
+def test_connection_payload_fills_defaults() -> None:
+    payload = _connection_payload(
+        page_id=DEFAULT_PAGE_ID,
+        page_name="",
+        page_access_token="token",
+        user_access_token="token",
+        ig_user_id="",
+        ig_username="",
+        auth_mode="preferred_page_forced",
+    )
+    assert payload["page_id"] == DEFAULT_PAGE_ID
+    assert payload["ig_user_id"] == DEFAULT_IG_USER_ID
+    assert payload["ig_username"] == "lamborghinichile"
+    assert payload["auth_mode"] == "preferred_page_forced"
 
 
 def test_webhook_challenge_requires_matching_token() -> None:
