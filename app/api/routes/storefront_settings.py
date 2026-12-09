@@ -14,4 +14,10 @@ def list_storefront_settings(repo=Depends(get_setting_repo)) -> list[SettingRead
     @return: Active setting DTOs
     """
     items = repo.list(active_only=True)
-    return [SettingRead.model_validate(item, from_attributes=True) for item in items]
+    public = [
+        item
+        for item in items
+        if str(getattr(item, "group", "") or "").lower() != "meta"
+        and not str(getattr(item, "key", "") or "").startswith("meta_")
+    ]
+    return [SettingRead.model_validate(item, from_attributes=True) for item in public]

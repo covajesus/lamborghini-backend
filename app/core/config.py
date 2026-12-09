@@ -58,6 +58,15 @@ class Settings(BaseSettings):
     smtp_from_name: str = "Lamborghini Colección"
     smtp_reply_to: str = "info@lamborghinichile.cl"
 
+    # Meta / Instagram (CRM). Secrets may also live in admin settings (group meta).
+    graph_api_version: str = "v21.0"
+    meta_app_id: str = ""
+    meta_app_secret: str = ""
+    meta_instagram_config_id: str = "2526079661217354"
+    meta_webhook_verify_token: str = ""
+    meta_redirect_uri: str = "https://api.lamborghinichile.cl/api/v1/instagram/callback"
+    meta_admin_redirect: str = "https://admin.lamborghinichile.cl/crm/instagram"
+
 
 @lru_cache
 def get_settings() -> Settings:

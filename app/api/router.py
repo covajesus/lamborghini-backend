@@ -7,6 +7,7 @@ from app.api.routes import (
     checkout,
     faqs,
     health,
+    instagram,
     inventory,
     locations,
     orders,
@@ -47,3 +48,4 @@ api_router.include_router(users_router)
 api_router.include_router(roles.router)
 api_router.include_router(settings_router)
 api_router.include_router(audit_logs.router)
+api_router.include_router(instagram.router)

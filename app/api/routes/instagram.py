@@ -1,0 +1,158 @@
+"""Instagram / Meta CRM routes (OAuth, status, webhooks)."""
+
+from __future__ import annotations
+
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
+
+from app.api.deps import get_current_admin, get_setting_repo
+from app.core.config import get_settings
+from app.domain.entities import AdminUser, Setting
+from app.schemas.instagram import InstagramAuthUrlRead, InstagramSetupUpdate, InstagramStatusRead
+from app.services import instagram_meta as ig
+
+router = APIRouter(prefix="/instagram", tags=["instagram"])
+
+
+def _upsert_setting(repo, *, key: str, label: str, value: str) -> None:
+    rows = list(repo.list() or [])
+    existing = next((item for item in rows if item.key == key), None)
+    if existing and existing.id is not None:
+        repo.update(existing.id, value=value, label=label, group="meta", active=True)
+        return
+    repo.create(
+        Setting(
+            key=key,
+            label=label,
+            value=value,
+            group="meta",
+            active=True,
+        )
+    )
+
+
+@router.get("/status", response_model=InstagramStatusRead)
+def instagram_status(
+    settings_repo=Depends(get_setting_repo),
+    _: AdminUser = Depends(get_current_admin),
+) -> InstagramStatusRead:
+    return InstagramStatusRead.model_validate(ig.connection_status(settings_repo, get_settings()))
+
+
+@router.put("/setup", response_model=InstagramStatusRead)
+def update_instagram_setup(
+    payload: InstagramSetupUpdate,
+    settings_repo=Depends(get_setting_repo),
+    _: AdminUser = Depends(get_current_admin),
+) -> InstagramStatusRead:
+    app_id = payload.app_id.strip()
+    app_secret = payload.app_secret.strip()
+    config_id = payload.config_id.strip()
+    verify_token = payload.verify_token.strip()
+
+    _upsert_setting(
+        settings_repo,
+        key=ig.SETTING_APP_ID,
+        label="Meta App ID",
+        value=app_id,
+    )
+    if app_secret:
+        _upsert_setting(
+            settings_repo,
+            key=ig.SETTING_APP_SECRET,
+            label="Meta App Secret",
+            value=app_secret,
+        )
+    _upsert_setting(
+        settings_repo,
+        key=ig.SETTING_CONFIG_ID,
+        label="Instagram configuration ID",
+        value=config_id,
+    )
+    _upsert_setting(
+        settings_repo,
+        key=ig.SETTING_VERIFY_TOKEN,
+        label="Meta webhook verify token",
+        value=verify_token,
+    )
+    return InstagramStatusRead.model_validate(ig.connection_status(settings_repo, get_settings()))
+
+
+@router.get("/auth-url", response_model=InstagramAuthUrlRead)
+def instagram_auth_url(
+    settings_repo=Depends(get_setting_repo),
+    _: AdminUser = Depends(get_current_admin),
+) -> InstagramAuthUrlRead:
+    try:
+        return InstagramAuthUrlRead(url=ig.build_auth_url(settings_repo=settings_repo, settings=get_settings()))
+    except ig.InstagramConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get("/callback")
+async def instagram_callback(
+    code: str | None = None,
+    error: str | None = None,
+    error_description: str | None = None,
+    settings_repo=Depends(get_setting_repo),
+) -> RedirectResponse:
+    cfg = get_settings()
+    admin = (cfg.meta_admin_redirect or "").rstrip("/") or "https://admin.lamborghinichile.cl/crm/instagram"
+    if error:
+        qs = urlencode({"connected": "0", "error": error_description or error})
+        return RedirectResponse(f"{admin}?{qs}")
+    if not code:
+        qs = urlencode({"connected": "0", "error": "missing_code"})
+        return RedirectResponse(f"{admin}?{qs}")
+    try:
+        await ig.exchange_code_and_connect(code, settings_repo=settings_repo, settings=cfg)
+        qs = urlencode({"connected": "1"})
+        return RedirectResponse(f"{admin}?{qs}")
+    except (ig.InstagramConfigError, ig.InstagramError) as exc:
+        qs = urlencode({"connected": "0", "error": str(exc)[:300]})
+        return RedirectResponse(f"{admin}?{qs}")
+
+
+@router.delete("/disconnect")
+def instagram_disconnect(_: AdminUser = Depends(get_current_admin)) -> dict[str, bool]:
+    ig.clear_connection()
+    return {"ok": True}
+
+
+@router.post("/subscribe-webhooks")
+async def subscribe_webhooks(
+    _: AdminUser = Depends(get_current_admin),
+) -> dict:
+    try:
+        return await ig.subscribe_page_webhooks()
+    except ig.InstagramConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ig.InstagramError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get("/webhook")
+def verify_webhook(
+    request: Request,
+    settings_repo=Depends(get_setting_repo),
+) -> Response:
+    params = request.query_params
+    challenge = ig.verify_webhook_challenge(
+        mode=str(params.get("hub.mode") or ""),
+        token=str(params.get("hub.verify_token") or ""),
+        challenge=str(params.get("hub.challenge") or ""),
+        settings_repo=settings_repo,
+        settings=get_settings(),
+    )
+    if challenge is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Webhook verification failed")
+    return Response(content=challenge, media_type="text/plain")
+
+
+@router.post("/webhook")
+async def receive_webhook(payload: dict) -> dict[str, bool]:
+    # Inbox processing comes later; acknowledge Meta deliveries now.
+    _ = payload
+    return {"ok": True}
