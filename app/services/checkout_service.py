@@ -7,6 +7,7 @@ from uuid import uuid4
 from app.core.config import Settings, get_settings
 from app.domain.entities import AuditLog, CheckoutSession, Order
 from app.domain.payment_gateways import get_payment_gateway
+from app.domain.phone import assert_checkout_phone
 from app.schemas.admin_resources import InventoryUpdate
 from app.schemas.checkout import (
     CheckoutCompleteRequest,
@@ -287,7 +288,7 @@ class CheckoutService:
         name_parts = session.customer_name.split(None, 1)
         first_name = name_parts[0] if name_parts else "Cliente"
         last_name = name_parts[1] if len(name_parts) > 1 else "-"
-        phone = "".join(ch for ch in session.customer_phone if ch.isdigit()) or "56900000000"
+        phone = assert_checkout_phone(session.customer_phone)
         methods = [
             part.strip()
             for part in self._app_settings.payment_gateway_flex_methods.split(",")

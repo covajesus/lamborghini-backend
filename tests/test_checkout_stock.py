@@ -121,7 +121,7 @@ def test_checkout_aggregates_variant_lines_by_product() -> None:
     response = client.post(
         "/api/v1/checkout/complete",
         json={
-            "customer": {"name": "Ana Pérez", "email": "ana@example.com"},
+            "customer": {"name": "Ana Pérez", "email": "ana@example.com", "phone": "+56911111111"},
             "lines": [
                 {"product_id": 10, "qty": 1, "variant_id": "a"},
                 {"product_id": 10, "qty": 2, "variant_id": "b"},

@@ -1,5 +1,7 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.domain.phone import assert_checkout_phone
+
 
 def _coerce_int_id(value) -> int:
     if value is None or value == "":
@@ -27,7 +29,14 @@ class CheckoutCustomerIn(BaseModel):
 
     name: str = Field(min_length=1, max_length=160)
     email: EmailStr
-    phone: str = Field(default="", max_length=60)
+    phone: str = Field(min_length=1, max_length=60)
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        cleaned = str(value or "").strip()
+        assert_checkout_phone(cleaned)
+        return cleaned
 
 
 class CheckoutCompleteRequest(BaseModel):
