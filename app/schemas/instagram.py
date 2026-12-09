@@ -11,6 +11,7 @@ class InstagramStatusRead(BaseModel):
     connected_at: str | None = None
     app_id: str = ""
     config_id: str = ""
+    preferred_page_id: str = ""
     has_app_secret: bool = False
     verify_token_set: bool = False
     redirect_uri: str = ""
@@ -30,3 +31,4 @@ class InstagramSetupUpdate(BaseModel):
     app_secret: str = Field(default="", max_length=200)
     config_id: str = Field(default="", max_length=80)
     verify_token: str = Field(default="", max_length=120)
+    page_id: str = Field(default="", max_length=80)

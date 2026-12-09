@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     meta_app_id: str = ""
     meta_app_secret: str = ""
     meta_instagram_config_id: str = "2526079661217354"
+    meta_facebook_page_id: str = ""
     meta_webhook_verify_token: str = ""
     meta_redirect_uri: str = "https://api.lamborghinichile.cl/api/v1/instagram/callback"
     meta_admin_redirect: str = "https://admin.lamborghinichile.cl/crm/instagram"

@@ -44,6 +44,7 @@ SETTING_APP_ID = "meta_app_id"
 SETTING_APP_SECRET = "meta_app_secret"
 SETTING_CONFIG_ID = "meta_instagram_config_id"
 SETTING_VERIFY_TOKEN = "meta_webhook_verify_token"
+SETTING_PAGE_ID = "meta_facebook_page_id"
 
 
 class InstagramConfigError(Exception):
@@ -101,6 +102,7 @@ def resolve_meta_credentials(settings_repo=None, settings: Settings | None = Non
         "app_secret": (stored.get(SETTING_APP_SECRET) or cfg.meta_app_secret or "").strip(),
         "config_id": (stored.get(SETTING_CONFIG_ID) or cfg.meta_instagram_config_id or "").strip(),
         "verify_token": (stored.get(SETTING_VERIFY_TOKEN) or cfg.meta_webhook_verify_token or "").strip(),
+        "page_id": (stored.get(SETTING_PAGE_ID) or getattr(cfg, "meta_facebook_page_id", "") or "").strip(),
         "redirect_uri": (cfg.meta_redirect_uri or "").strip(),
         "admin_redirect": (cfg.meta_admin_redirect or "").strip(),
     }
@@ -149,6 +151,7 @@ def connection_status(settings_repo=None, settings: Settings | None = None) -> d
         "connected_at": (conn or {}).get("connected_at"),
         "app_id": creds["app_id"],
         "config_id": creds["config_id"],
+        "preferred_page_id": creds["page_id"],
         "has_app_secret": bool(creds["app_secret"]),
         "verify_token_set": bool(creds["verify_token"]),
         "redirect_uri": creds["redirect_uri"],
@@ -258,22 +261,71 @@ async def exchange_code_and_connect(
             long_data.get("access_token") if isinstance(long_data, dict) else None
         ) or user_token
 
+    conn = await _resolve_connection_from_token(
+        long_token,
+        app_id=creds["app_id"],
+        app_secret=creds["app_secret"],
+        preferred_page_id=creds.get("page_id") or "",
+        settings=cfg,
+    )
+    if not conn:
+        raise InstagramError(
+            "Meta no entregó la Page en este login. "
+            "En developers.facebook.com → tu app → configuración de login "
+            f"{creds.get('config_id') or ''} agrega la Facebook Page y @lamborghinichile como activos, "
+            "guarda, y al conectar en el popup marca esa Page. "
+            "También puedes guardar el Page ID en CRM → Instagram y volver a conectar."
+        )
+    save_connection(conn)
+    if conn.get("page_id") and conn.get("page_access_token"):
+        try:
+            await subscribe_page_webhooks(conn)
+        except InstagramError as exc:
+            logger.warning("webhook subscribe after connect failed: %s", exc)
+    return conn
+
+
+async def _resolve_connection_from_token(
+    long_token: str,
+    *,
+    app_id: str,
+    app_secret: str,
+    preferred_page_id: str = "",
+    settings: Settings,
+) -> dict[str, Any] | None:
+    """Find Page+IG from classic pages, Business assets, or Login-for-Business grants."""
     page_fields = "id,name,access_token,instagram_business_account{id,username}"
+
+    preferred = (preferred_page_id or "").strip()
+    if preferred:
+        try:
+            page = await _graph_get(f"/{preferred}", long_token, {"fields": page_fields})
+            ig = page.get("instagram_business_account") or {}
+            if page.get("id") and ig.get("id"):
+                return {
+                    "page_id": page.get("id"),
+                    "page_name": page.get("name"),
+                    "page_access_token": page.get("access_token") or long_token,
+                    "user_access_token": long_token,
+                    "ig_user_id": ig.get("id"),
+                    "ig_username": ig.get("username"),
+                    "connected_at": _now_iso(),
+                    "auth_mode": "preferred_page",
+                }
+            if page.get("id"):
+                # Page visible but IG edge missing: still keep page; try IG from business later.
+                logger.warning("preferred page %s has no instagram_business_account edge", preferred)
+        except InstagramError as exc:
+            logger.warning("preferred page lookup failed: %s", exc)
+
     page_list = await _list_facebook_pages(long_token, fields=page_fields)
     chosen = next((page for page in page_list if page.get("instagram_business_account")), None)
     if not chosen and page_list:
         chosen = page_list[0]
 
-    if chosen:
+    if chosen and (chosen.get("instagram_business_account") or {}).get("id"):
         ig = chosen.get("instagram_business_account") or {}
-        if not ig.get("id"):
-            raise InstagramError(
-                "Tu Facebook Page no tiene Instagram profesional vinculado. "
-                "En Meta Business Suite → Configuración → Cuentas de Instagram, "
-                "vincula la cuenta a esa Page y vuelve a conectar.",
-                details=chosen,
-            )
-        conn = {
+        return {
             "page_id": chosen.get("id"),
             "page_name": chosen.get("name"),
             "page_access_token": chosen.get("access_token"),
@@ -283,16 +335,60 @@ async def exchange_code_and_connect(
             "connected_at": _now_iso(),
             "auth_mode": "facebook_page",
         }
-        save_connection(conn)
-        try:
-            await subscribe_page_webhooks(conn)
-        except InstagramError as exc:
-            logger.warning("webhook subscribe after connect failed: %s", exc)
-        return conn
 
-    ig_direct = await _instagram_user_from_token(long_token, cfg)
+    business_ig = await _instagram_from_businesses(long_token)
+    if business_ig:
+        page = business_ig.get("page") or {}
+        return {
+            "page_id": page.get("id") or "",
+            "page_name": page.get("name") or "",
+            "page_access_token": page.get("access_token") or long_token,
+            "user_access_token": long_token,
+            "ig_user_id": business_ig.get("ig_user_id"),
+            "ig_username": business_ig.get("ig_username"),
+            "connected_at": _now_iso(),
+            "auth_mode": "business_instagram",
+        }
+
+    granted = await _assets_from_debug_token(long_token, app_id=app_id, app_secret=app_secret)
+    for page_id in granted.get("page_ids") or []:
+        try:
+            page = await _graph_get(
+                f"/{page_id}",
+                long_token,
+                {"fields": page_fields},
+            )
+        except InstagramError:
+            continue
+        ig = page.get("instagram_business_account") or {}
+        if ig.get("id"):
+            return {
+                "page_id": page.get("id"),
+                "page_name": page.get("name"),
+                "page_access_token": page.get("access_token") or long_token,
+                "user_access_token": long_token,
+                "ig_user_id": ig.get("id"),
+                "ig_username": ig.get("username"),
+                "connected_at": _now_iso(),
+                "auth_mode": "granted_page",
+            }
+
+    for ig_id in granted.get("instagram_ids") or []:
+        username = await _instagram_username(ig_id, long_token)
+        return {
+            "page_id": "",
+            "page_name": "",
+            "page_access_token": long_token,
+            "user_access_token": long_token,
+            "ig_user_id": ig_id,
+            "ig_username": username,
+            "connected_at": _now_iso(),
+            "auth_mode": "granted_instagram",
+        }
+
+    ig_direct = await _instagram_user_from_token(long_token, settings)
     if ig_direct:
-        conn = {
+        return {
             "page_id": "",
             "page_name": "",
             "page_access_token": long_token,
@@ -302,37 +398,143 @@ async def exchange_code_and_connect(
             "connected_at": _now_iso(),
             "auth_mode": "instagram_login",
         }
-        save_connection(conn)
-        return conn
+    return None
 
-    raise InstagramError(
-        "No se encontró una Facebook Page con Instagram. "
-        "1) Crea o usa una Facebook Page. "
-        "2) Pasa Instagram a cuenta profesional. "
-        "3) Vincúlala a la Page en Meta Business Suite. "
-        "4) En la configuración de login de Meta, agrega esa Page como activo. "
-        "5) Inicia sesión con un Facebook que sea administrador de la Page."
-    )
+
+async def _instagram_from_businesses(token: str) -> dict[str, Any] | None:
+    """Prefer Business-owned Instagram accounts and their linked Pages."""
+    try:
+        businesses = await _graph_get(
+            "/me/businesses",
+            token,
+            {
+                "fields": (
+                    "id,name,"
+                    "owned_pages{id,name,access_token,instagram_business_account{id,username}},"
+                    "instagram_accounts{id,username},"
+                    "owned_instagram_accounts{id,username},"
+                    "client_instagram_accounts{id,username}"
+                ),
+                "limit": 50,
+            },
+        )
+    except InstagramError as exc:
+        logger.warning("business instagram lookup failed: %s", exc)
+        return None
+
+    for business in businesses.get("data") or []:
+        for page in ((business.get("owned_pages") or {}).get("data") or []):
+            ig = page.get("instagram_business_account") or {}
+            if ig.get("id"):
+                return {
+                    "ig_user_id": ig.get("id"),
+                    "ig_username": ig.get("username"),
+                    "page": page,
+                }
+        for key in ("instagram_accounts", "owned_instagram_accounts", "client_instagram_accounts"):
+            for ig in ((business.get(key) or {}).get("data") or []):
+                if ig.get("id"):
+                    return {
+                        "ig_user_id": ig.get("id"),
+                        "ig_username": ig.get("username"),
+                        "page": {},
+                    }
+    return None
+
+
+async def _assets_from_debug_token(
+    user_token: str,
+    *,
+    app_id: str,
+    app_secret: str,
+) -> dict[str, list[str]]:
+    """Read Page/Instagram asset ids granted by Facebook Login for Business."""
+    page_ids: list[str] = []
+    instagram_ids: list[str] = []
+    try:
+        app_token = f"{app_id}|{app_secret}"
+        payload = await _graph_get(
+            "/debug_token",
+            app_token,
+            {"input_token": user_token},
+        )
+        data = payload.get("data") or {}
+        for item in data.get("granular_scopes") or []:
+            scope = str(item.get("scope") or "").lower()
+            for target in item.get("target_ids") or []:
+                target_id = str(target).strip()
+                if not target_id:
+                    continue
+                if "instagram" in scope:
+                    if target_id not in instagram_ids:
+                        instagram_ids.append(target_id)
+                elif "page" in scope or scope.startswith("pages_"):
+                    if target_id not in page_ids:
+                        page_ids.append(target_id)
+                else:
+                    # Login configs often put asset ids without a clear prefix.
+                    if target_id.startswith("178") and target_id not in instagram_ids:
+                        instagram_ids.append(target_id)
+                    elif target_id not in page_ids:
+                        page_ids.append(target_id)
+    except InstagramError as exc:
+        logger.warning("debug_token failed: %s", exc)
+    return {"page_ids": page_ids, "instagram_ids": instagram_ids}
+
+
+async def _instagram_username(ig_user_id: str, token: str) -> str:
+    try:
+        data = await _graph_get(f"/{ig_user_id}", token, {"fields": "id,username,name"})
+        return str(data.get("username") or data.get("name") or "")
+    except InstagramError:
+        return ""
 
 
 async def _list_facebook_pages(token: str, *, fields: str) -> list[dict[str, Any]]:
-    """Collect Pages from /me/accounts (and nested me.accounts if needed)."""
+    """Collect Pages from /me/accounts, nested accounts, and Business owned pages."""
     collected: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(rows: list[dict[str, Any]]) -> None:
+        for row in rows:
+            page_id = str(row.get("id") or "")
+            if not page_id or page_id in seen:
+                continue
+            seen.add(page_id)
+            collected.append(row)
+
     try:
         pages = await _graph_get("/me/accounts", token, {"fields": fields, "limit": 100})
-        collected.extend(pages.get("data") or [])
+        _add(pages.get("data") or [])
     except InstagramError as exc:
         logger.warning("me/accounts failed: %s", exc)
 
-    if collected:
-        return collected
+    if not collected:
+        try:
+            me = await _graph_get("/me", token, {"fields": f"id,name,accounts{{{fields}}}"})
+            _add(((me.get("accounts") or {}).get("data")) or [])
+        except InstagramError as exc:
+            logger.warning("me?fields=accounts failed: %s", exc)
 
-    try:
-        me = await _graph_get("/me", token, {"fields": f"id,name,accounts{{{fields}}}"})
-        nested = ((me.get("accounts") or {}).get("data")) or []
-        collected.extend(nested)
-    except InstagramError as exc:
-        logger.warning("me?fields=accounts failed: %s", exc)
+    if not collected:
+        try:
+            businesses = await _graph_get(
+                "/me/businesses",
+                token,
+                {
+                    "fields": (
+                        "id,name,"
+                        f"owned_pages{{{fields}}},"
+                        "instagram_accounts{id,username}"
+                    ),
+                    "limit": 50,
+                },
+            )
+            for business in businesses.get("data") or []:
+                _add(((business.get("owned_pages") or {}).get("data")) or [])
+        except InstagramError as exc:
+            logger.warning("me/businesses failed: %s", exc)
+
     return collected
 
 

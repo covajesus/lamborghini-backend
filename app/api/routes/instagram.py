@@ -51,6 +51,7 @@ def update_instagram_setup(
     app_secret = payload.app_secret.strip()
     config_id = payload.config_id.strip() or get_settings().meta_instagram_config_id.strip()
     verify_token = payload.verify_token.strip()
+    page_id = payload.page_id.strip()
 
     if app_id:
         _upsert_setting(
@@ -79,6 +80,13 @@ def update_instagram_setup(
             key=ig.SETTING_VERIFY_TOKEN,
             label="Meta webhook verify token",
             value=verify_token,
+        )
+    if page_id:
+        _upsert_setting(
+            settings_repo,
+            key=ig.SETTING_PAGE_ID,
+            label="Facebook Page ID",
+            value=page_id,
         )
     return InstagramStatusRead.model_validate(ig.connection_status(settings_repo, get_settings()))
 
