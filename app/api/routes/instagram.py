@@ -10,7 +10,12 @@ from fastapi.responses import RedirectResponse
 from app.api.deps import get_current_admin, get_setting_repo
 from app.core.config import get_settings
 from app.domain.entities import AdminUser, Setting
-from app.schemas.instagram import InstagramAuthUrlRead, InstagramSetupUpdate, InstagramStatusRead
+from app.schemas.instagram import (
+    InstagramAuthUrlRead,
+    InstagramPageTokenConnect,
+    InstagramSetupUpdate,
+    InstagramStatusRead,
+)
 from app.services import instagram_meta as ig
 
 router = APIRouter(prefix="/instagram", tags=["instagram"])
@@ -130,6 +135,26 @@ async def instagram_callback(
 def instagram_disconnect(_: AdminUser = Depends(get_current_admin)) -> dict[str, bool]:
     ig.clear_connection()
     return {"ok": True}
+
+
+@router.post("/connect-page-token", response_model=InstagramStatusRead)
+async def connect_instagram_page_token(
+    payload: InstagramPageTokenConnect,
+    settings_repo=Depends(get_setting_repo),
+    _: AdminUser = Depends(get_current_admin),
+) -> InstagramStatusRead:
+    try:
+        await ig.connect_with_page_token(
+            page_id=payload.page_id,
+            page_access_token=payload.page_access_token,
+            ig_user_id=payload.ig_user_id,
+            ig_username=payload.ig_username,
+        )
+    except ig.InstagramConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ig.InstagramError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return InstagramStatusRead.model_validate(ig.connection_status(settings_repo, get_settings()))
 
 
 @router.post("/subscribe-webhooks")

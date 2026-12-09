@@ -32,3 +32,12 @@ class InstagramSetupUpdate(BaseModel):
     config_id: str = Field(default="", max_length=80)
     verify_token: str = Field(default="", max_length=120)
     page_id: str = Field(default="", max_length=80)
+
+
+class InstagramPageTokenConnect(BaseModel):
+    """Connect using a Page access token from Graph API Explorer / Business."""
+
+    page_id: str = Field(min_length=5, max_length=80)
+    page_access_token: str = Field(min_length=20, max_length=500)
+    ig_user_id: str = Field(default="", max_length=80)
+    ig_username: str = Field(default="", max_length=120)

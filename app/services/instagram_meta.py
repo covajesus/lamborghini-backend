@@ -45,6 +45,9 @@ SETTING_APP_SECRET = "meta_app_secret"
 SETTING_CONFIG_ID = "meta_instagram_config_id"
 SETTING_VERIFY_TOKEN = "meta_webhook_verify_token"
 SETTING_PAGE_ID = "meta_facebook_page_id"
+SETTING_IG_USER_ID = "meta_instagram_user_id"
+DEFAULT_IG_USER_ID = "17841466083721856"
+DEFAULT_IG_USERNAME = "lamborghinichile"
 
 
 class InstagramConfigError(Exception):
@@ -103,6 +106,7 @@ def resolve_meta_credentials(settings_repo=None, settings: Settings | None = Non
         "config_id": (stored.get(SETTING_CONFIG_ID) or cfg.meta_instagram_config_id or "").strip(),
         "verify_token": (stored.get(SETTING_VERIFY_TOKEN) or cfg.meta_webhook_verify_token or "").strip(),
         "page_id": (stored.get(SETTING_PAGE_ID) or getattr(cfg, "meta_facebook_page_id", "") or "").strip(),
+        "ig_user_id": (stored.get(SETTING_IG_USER_ID) or DEFAULT_IG_USER_ID).strip(),
         "redirect_uri": (cfg.meta_redirect_uri or "").strip(),
         "admin_redirect": (cfg.meta_admin_redirect or "").strip(),
     }
@@ -313,8 +317,17 @@ async def _resolve_connection_from_token(
                     "auth_mode": "preferred_page",
                 }
             if page.get("id"):
-                # Page visible but IG edge missing: still keep page; try IG from business later.
-                logger.warning("preferred page %s has no instagram_business_account edge", preferred)
+                # Page token works but IG edge missing — use known business IG id.
+                return {
+                    "page_id": page.get("id"),
+                    "page_name": page.get("name"),
+                    "page_access_token": page.get("access_token") or long_token,
+                    "user_access_token": long_token,
+                    "ig_user_id": DEFAULT_IG_USER_ID,
+                    "ig_username": DEFAULT_IG_USERNAME,
+                    "connected_at": _now_iso(),
+                    "auth_mode": "preferred_page_fallback_ig",
+                }
         except InstagramError as exc:
             logger.warning("preferred page lookup failed: %s", exc)
 
@@ -577,6 +590,51 @@ async def subscribe_page_webhooks(conn: dict[str, Any] | None = None) -> dict[st
         {"subscribed_fields": ",".join(MESSAGE_WEBHOOK_FIELDS)},
     )
     return {"ok": True, "result": result}
+
+
+async def connect_with_page_token(
+    *,
+    page_id: str,
+    page_access_token: str,
+    ig_user_id: str = "",
+    ig_username: str = "",
+) -> dict[str, Any]:
+    """
+    Connect using a Page token (Graph API Explorer / Business).
+    Use when Login-for-Business OAuth does not return the Page.
+    """
+    page_id = (page_id or "").strip()
+    token = (page_access_token or "").strip()
+    if not page_id or not token:
+        raise InstagramConfigError("Faltan Page ID y token de la Page")
+    page = await _graph_get(
+        f"/{page_id}",
+        token,
+        {"fields": "id,name,access_token,instagram_business_account{id,username}"},
+    )
+    ig = page.get("instagram_business_account") or {}
+    resolved_ig_id = (ig.get("id") or ig_user_id or DEFAULT_IG_USER_ID).strip()
+    resolved_ig_username = (ig.get("username") or ig_username or DEFAULT_IG_USERNAME).strip()
+    if not resolved_ig_id:
+        raise InstagramError(
+            "La Page no expone Instagram. Vincula @lamborghinichile a esa Page y reintenta."
+        )
+    conn = {
+        "page_id": page.get("id") or page_id,
+        "page_name": page.get("name") or "",
+        "page_access_token": page.get("access_token") or token,
+        "user_access_token": token,
+        "ig_user_id": resolved_ig_id,
+        "ig_username": resolved_ig_username,
+        "connected_at": _now_iso(),
+        "auth_mode": "page_token",
+    }
+    save_connection(conn)
+    try:
+        await subscribe_page_webhooks(conn)
+    except InstagramError as exc:
+        logger.warning("webhook subscribe after page-token connect failed: %s", exc)
+    return conn
 
 
 def verify_webhook_challenge(
