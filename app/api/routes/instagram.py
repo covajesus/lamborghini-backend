@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from app.api.deps import get_current_admin, get_setting_repo
@@ -191,11 +191,11 @@ def verify_webhook(
 
 @router.get("/inbox")
 def get_inbox(
-    type: str | None = None,
-    status_filter: str | None = None,
+    type: str | None = Query(default=None, alias="type"),
+    item_status: str | None = Query(default=None, alias="status"),
     _: AdminUser = Depends(get_current_admin),
 ) -> dict:
-    items = inbox.list_inbox_page(item_type=type, status=status_filter)
+    items = inbox.list_inbox_page(item_type=type, status=item_status)
     return {"items": items, "count": len(items)}
 
 
@@ -231,7 +231,7 @@ def get_inbox_item(item_id: str, _: AdminUser = Depends(get_current_admin)) -> d
 @router.delete("/inbox/{item_id}")
 def remove_inbox_item(item_id: str, _: AdminUser = Depends(get_current_admin)) -> dict[str, bool]:
     if not inbox.delete_inbox_item_local(item_id):
-        raise HTTPException(status_code=status.HTTP, detail="No encontrado")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado")
     return {"ok": True}
 
 
@@ -251,17 +251,23 @@ async def reply_inbox_item(
 
 @router.post("/sync-inbox")
 async def sync_inbox(_: AdminUser = Depends(get_current_admin)) -> dict:
+    warning = None
     try:
         comments = await inbox.sync_recent_comments()
-        messages = await inbox.sync_recent_messages()
     except ig.InstagramConfigError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except ig.InstagramError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    try:
+        messages = await inbox.sync_recent_messages()
+    except ig.InstagramError as exc:
+        messages = []
+        warning = str(exc)
     return {
         "comments": len(comments),
         "messages": len(messages),
         "synced": len(comments) + len(messages),
+        "warning": warning,
     }
 
 
@@ -270,6 +276,7 @@ async def receive_webhook(payload: dict) -> dict[str, bool]:
     try:
         await inbox.process_webhook_payload(payload)
     except Exception:  # noqa: BLE001
-        # Always ACK Meta; failures are logged inside the inbox service.
-        pass
+        import logging
+
+        logging.getLogger(__name__).exception("instagram webhook processing failed")
     return {"ok": True}

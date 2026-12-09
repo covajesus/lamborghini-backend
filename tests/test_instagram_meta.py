@@ -52,6 +52,34 @@ def test_resolve_meta_credentials_defaults_known_page_and_ig() -> None:
     assert creds["ig_user_id"] == DEFAULT_IG_USER_ID
 
 
+def test_inbox_upsert_and_page_rows() -> None:
+    from app.services import instagram_inbox as inbox
+
+    inbox._inbox_cache = None
+    inbox.INBOX_FILE = inbox.INBOX_FILE.parent / "instagram_inbox_test.json"
+    if inbox.INBOX_FILE.exists():
+        inbox.INBOX_FILE.unlink()
+
+    item = inbox.ingest_inbound(
+        item_type="comment",
+        external_id="comment:abc",
+        text="Hola",
+        author_id="99",
+        author_username="cliente",
+        thread_id="media1",
+        meta_comment_id="abc",
+        media_id="media1",
+    )
+    assert item["status"] == "pending"
+    rows = inbox.list_inbox_page()
+    assert len(rows) == 1
+    assert rows[0]["text"] == "Hola"
+    assert inbox.delete_inbox_item_local(item["id"]) is True
+    if inbox.INBOX_FILE.exists():
+        inbox.INBOX_FILE.unlink()
+    inbox._inbox_cache = None
+
+
 def test_connection_payload_fills_defaults() -> None:
     payload = _connection_payload(
         page_id=DEFAULT_PAGE_ID,
