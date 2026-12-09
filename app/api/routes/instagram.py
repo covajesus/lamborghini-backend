@@ -13,9 +13,11 @@ from app.domain.entities import AdminUser, Setting
 from app.schemas.instagram import (
     InstagramAuthUrlRead,
     InstagramPageTokenConnect,
+    InstagramReplyBody,
     InstagramSetupUpdate,
     InstagramStatusRead,
 )
+from app.services import instagram_inbox as inbox
 from app.services import instagram_meta as ig
 
 router = APIRouter(prefix="/instagram", tags=["instagram"])
@@ -115,7 +117,7 @@ async def instagram_callback(
     settings_repo=Depends(get_setting_repo),
 ) -> RedirectResponse:
     cfg = get_settings()
-    admin = (cfg.meta_admin_redirect or "").rstrip("/") or "https://admin.lamborghinichile.cl/crm/instagram"
+    admin = (cfg.meta_admin_redirect or "").rstrip("/") or "https://admin.lamborghinichile.cl/settings"
     if error:
         qs = urlencode({"connected": "0", "error": error_description or error})
         return RedirectResponse(f"{admin}?{qs}")
@@ -187,8 +189,87 @@ def verify_webhook(
     return Response(content=challenge, media_type="text/plain")
 
 
+@router.get("/inbox")
+def get_inbox(
+    type: str | None = None,
+    status_filter: str | None = None,
+    _: AdminUser = Depends(get_current_admin),
+) -> dict:
+    items = inbox.list_inbox_page(item_type=type, status=status_filter)
+    return {"items": items, "count": len(items)}
+
+
+@router.get("/inbox/thread/{peer_id}")
+def get_inbox_thread(peer_id: str, _: AdminUser = Depends(get_current_admin)) -> dict:
+    item = inbox.get_dm_thread_by_peer(peer_id)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversación no encontrada")
+    payload = dict(item)
+    payload["conversation"] = inbox.conversation_turns(item)
+    payload["peer_id"] = peer_id
+    return payload
+
+
+@router.delete("/inbox/thread/{peer_id}")
+def remove_inbox_thread(peer_id: str, _: AdminUser = Depends(get_current_admin)) -> dict:
+    try:
+        return inbox.delete_dm_thread_local(peer_id)
+    except ig.InstagramError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get("/inbox/{item_id}")
+def get_inbox_item(item_id: str, _: AdminUser = Depends(get_current_admin)) -> dict:
+    item = inbox.get_inbox_item(item_id)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado")
+    payload = dict(item)
+    payload["conversation"] = inbox.conversation_turns(item)
+    return payload
+
+
+@router.delete("/inbox/{item_id}")
+def remove_inbox_item(item_id: str, _: AdminUser = Depends(get_current_admin)) -> dict[str, bool]:
+    if not inbox.delete_inbox_item_local(item_id):
+        raise HTTPException(status_code=status.HTTP, detail="No encontrado")
+    return {"ok": True}
+
+
+@router.post("/inbox/{item_id}/reply")
+async def reply_inbox_item(
+    item_id: str,
+    body: InstagramReplyBody,
+    _: AdminUser = Depends(get_current_admin),
+) -> dict:
+    try:
+        return await inbox.send_inbox_reply(item_id, body.message, source="human")
+    except ig.InstagramConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ig.InstagramError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/sync-inbox")
+async def sync_inbox(_: AdminUser = Depends(get_current_admin)) -> dict:
+    try:
+        comments = await inbox.sync_recent_comments()
+        messages = await inbox.sync_recent_messages()
+    except ig.InstagramConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ig.InstagramError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {
+        "comments": len(comments),
+        "messages": len(messages),
+        "synced": len(comments) + len(messages),
+    }
+
+
 @router.post("/webhook")
 async def receive_webhook(payload: dict) -> dict[str, bool]:
-    # Inbox processing comes later; acknowledge Meta deliveries now.
-    _ = payload
+    try:
+        await inbox.process_webhook_payload(payload)
+    except Exception:  # noqa: BLE001
+        # Always ACK Meta; failures are logged inside the inbox service.
+        pass
     return {"ok": True}

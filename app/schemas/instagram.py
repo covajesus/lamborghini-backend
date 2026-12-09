@@ -41,3 +41,7 @@ class InstagramPageTokenConnect(BaseModel):
     page_access_token: str = Field(min_length=20, max_length=500)
     ig_user_id: str = Field(default="", max_length=80)
     ig_username: str = Field(default="", max_length=120)
+
+
+class InstagramReplyBody(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
