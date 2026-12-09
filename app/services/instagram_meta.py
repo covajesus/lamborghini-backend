@@ -182,10 +182,12 @@ def build_auth_url(
         "auth_type": "rerequest",
         "state": state or str(uuid.uuid4()),
     }
-    if creds["config_id"]:
-        params["config_id"] = creds["config_id"]
-    else:
-        params["scope"] = ",".join(SCOPES)
+    config_id = creds["config_id"] or (cfg.meta_instagram_config_id or "").strip()
+    if not config_id:
+        raise InstagramConfigError(
+            "Falta el identificador de configuración (config_id) de Instagram."
+        )
+    params["config_id"] = config_id
     return f"https://www.facebook.com/{version}/dialog/oauth?{urlencode(params)}"
 
 

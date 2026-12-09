@@ -49,15 +49,16 @@ def update_instagram_setup(
 ) -> InstagramStatusRead:
     app_id = payload.app_id.strip()
     app_secret = payload.app_secret.strip()
-    config_id = payload.config_id.strip()
+    config_id = payload.config_id.strip() or get_settings().meta_instagram_config_id.strip()
     verify_token = payload.verify_token.strip()
 
-    _upsert_setting(
-        settings_repo,
-        key=ig.SETTING_APP_ID,
-        label="Meta App ID",
-        value=app_id,
-    )
+    if app_id:
+        _upsert_setting(
+            settings_repo,
+            key=ig.SETTING_APP_ID,
+            label="Meta App ID",
+            value=app_id,
+        )
     if app_secret:
         _upsert_setting(
             settings_repo,
@@ -65,18 +66,20 @@ def update_instagram_setup(
             label="Meta App Secret",
             value=app_secret,
         )
-    _upsert_setting(
-        settings_repo,
-        key=ig.SETTING_CONFIG_ID,
-        label="Instagram configuration ID",
-        value=config_id,
-    )
-    _upsert_setting(
-        settings_repo,
-        key=ig.SETTING_VERIFY_TOKEN,
-        label="Meta webhook verify token",
-        value=verify_token,
-    )
+    if config_id:
+        _upsert_setting(
+            settings_repo,
+            key=ig.SETTING_CONFIG_ID,
+            label="Instagram configuration ID",
+            value=config_id,
+        )
+    if verify_token:
+        _upsert_setting(
+            settings_repo,
+            key=ig.SETTING_VERIFY_TOKEN,
+            label="Meta webhook verify token",
+            value=verify_token,
+        )
     return InstagramStatusRead.model_validate(ig.connection_status(settings_repo, get_settings()))
 
 
